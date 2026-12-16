@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { createApp } from "../src/server.js";
+
+test("Gateway health and RBAC enforcement", async () => {
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    const healthRes = await fetch(`${base}/health`);
+    assert.equal(healthRes.status, 200);
+    const healthBody = await healthRes.json();
+    assert.equal(healthBody.status, "ok");
+
+    // Merchant role must be forbidden from making lender decisions
+    const forbiddenRes = await fetch(`${base}/api/lender/applications/APP-1/decide`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-role": "merchant" },
+      body: JSON.stringify({ decision: "APPROVE" }),
+    });
+    assert.equal(forbiddenRes.status, 403);
+    const errBody = await forbiddenRes.json();
+    assert.equal(errBody.error, "FORBIDDEN");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

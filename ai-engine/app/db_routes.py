@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from ..db import get_connection, log_audit
+from db import get_connection, log_audit
 
 router = APIRouter(prefix="/db", tags=["database"])
 

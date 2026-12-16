@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from ..db import get_connection, seed_database
+from db import get_connection, seed_database
 from .models import (
     AffordabilityResult,
     CashFlowSummary,

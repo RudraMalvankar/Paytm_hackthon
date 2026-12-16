@@ -1,5 +1,5 @@
 from typing import List
-from ...db.database import get_connection
+from db.database import get_connection
 from ..models import AnomalyFlag, InvoiceItem
 
 

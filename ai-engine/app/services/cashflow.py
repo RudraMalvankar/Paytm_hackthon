@@ -1,6 +1,6 @@
 import math
 from statistics import mean, stdev
-from ...db.database import get_connection
+from db.database import get_connection
 from ..models import AffordabilityResult, CashFlowSummary
 
 
