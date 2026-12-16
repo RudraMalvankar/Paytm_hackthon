@@ -1,0 +1,283 @@
+import { useEffect, useState } from "react";
+import { CheckCircle2, Info, Loader2, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { api } from "../api";
+
+export default function OrderOptimiserStep({
+  merchant,
+  extraction,
+  affordabilityData,
+  optimisation,
+  setOptimisation,
+  onSubmitted,
+}) {
+  const [items, setItems] = useState(extraction.items);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const { cashflow, affordability } = affordabilityData;
+
+  const runOptimisation = async (currentItems) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await api.optimizeOrder({
+        merchant_id: merchant.id,
+        supplier_id: extraction.supplier_id,
+        invoice_number: extraction.invoice_number,
+        own_funds: merchant.cash_in_hand,
+        items: currentItems,
+        safe_loan_limit: affordability.recommended_safe_loan,
+      });
+      setOptimisation(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!optimisation) {
+      runOptimisation(items);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handlePriorityChange = (id, newPriority) => {
+    const updated = items.map((it) => (it.id === id ? { ...it, priority: newPriority } : it));
+    setItems(updated);
+    runOptimisation(updated);
+  };
+
+  const handleConfirm = async () => {
+    if (!optimisation) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await api.confirmApplication({
+        merchant_id: merchant.id,
+        supplier_id: extraction.supplier_id,
+        invoice_number: extraction.invoice_number,
+        original_total: optimisation.original_total,
+        own_funds: optimisation.own_funds,
+        requested_loan: optimisation.requested_loan,
+        safe_loan_limit: optimisation.safe_loan_limit,
+        optimised_total: optimisation.optimised_total,
+        optimised_loan: optimisation.optimised_loan,
+        savings_amount: optimisation.savings_amount,
+        items,
+        optimised_items: optimisation.optimised_items,
+        anomalies: extraction.anomalies || [],
+        explanations: optimisation.explanations,
+      });
+      onSubmitted(res);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Step 4: Affordability & Cash-Flow Summary */}
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p className="text-xs text-slate-500 font-semibold uppercase">Avg Daily QR Inflow</p>
+          <p className="text-2xl font-bold text-slate-900 mt-1">₹{cashflow.avg_daily_inflow.toLocaleString()}</p>
+          <p className="text-xs text-slate-500 mt-1">{cashflow.days_analyzed} days consented</p>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p className="text-xs text-slate-500 font-semibold uppercase">Net Monthly Surplus</p>
+          <p className="text-2xl font-bold text-emerald-700 mt-1">₹{cashflow.net_monthly_surplus.toLocaleString()}</p>
+          <p className="text-xs text-slate-500 mt-1">After ₹{cashflow.stated_obligations.toLocaleString()} obligations</p>
+        </div>
+        <div className="bg-white p-4 rounded-2xl border border-sky-200 bg-sky-50/30 shadow-sm">
+          <p className="text-xs text-[#002970] font-semibold uppercase">AI Safe Loan Limit</p>
+          <p className="text-2xl font-bold text-[#002970] mt-1">₹{affordability.recommended_safe_loan.toLocaleString()}</p>
+          <p className="text-xs text-slate-600 mt-1">Risk Band: {affordability.risk_band}</p>
+        </div>
+        {optimisation && (
+          <div className="bg-[#002970] text-white p-4 rounded-2xl shadow-sm">
+            <p className="text-xs text-blue-200 font-semibold uppercase">Unnecessary Debt Saved</p>
+            <p className="text-2xl font-bold text-[#00BAF2] mt-1">₹{optimisation.savings_amount.toLocaleString()}</p>
+            <p className="text-xs text-blue-100 mt-1">{optimisation.borrowing_reduction_pct}% less borrowing</p>
+          </div>
+        )}
+      </div>
+
+      {/* Step 5 & 6: Safe Order Optimisation */}
+      {loading && !optimisation ? (
+        <div className="bg-white rounded-2xl p-10 text-center border border-slate-200">
+          <Loader2 className="w-8 h-8 animate-spin text-[#00BAF2] mx-auto" />
+          <p className="text-sm text-slate-600 mt-2">Running Constrained Safe Order Optimiser...</p>
+        </div>
+      ) : (
+        optimisation && (
+          <div className="grid lg:grid-cols-3 gap-6">
+            {/* Left: Visual Comparison & Item Table */}
+            <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-[#00BAF2]" />
+                    Safe Order Optimisation (Merchant Stays in Control)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Adjust item priorities below — StockBridge AI rebuilds the order within your safe budget in real time.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => runOptimisation(items)}
+                  disabled={loading}
+                  className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                  Re-optimise
+                </button>
+              </div>
+
+              {/* Visual Bar Comparison */}
+              <div className="space-y-2.5 bg-slate-50 p-4 rounded-xl">
+                {optimisation.optimised_items.map((it) => {
+                  const maxVal = Math.max(...optimisation.optimised_items.map((x) => x.original_total), 1);
+                  const origPct = Math.round((it.original_total / maxVal) * 100);
+                  const optPct = Math.round((it.optimised_total / maxVal) * 100);
+                  return (
+                    <div key={it.id} className="space-y-1">
+                      <div className="flex justify-between text-xs font-medium text-slate-700">
+                        <span>{it.name}</span>
+                        <span>
+                          ₹{it.original_total.toLocaleString()} →{" "}
+                          <strong className="text-[#002970]">₹{it.optimised_total.toLocaleString()}</strong>
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-slate-400 rounded-full" style={{ width: `${origPct}%` }} />
+                        </div>
+                        <div className="h-2 bg-sky-100 rounded-full overflow-hidden">
+                          <div className="h-full bg-[#00BAF2] rounded-full transition-all" style={{ width: `${optPct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div className="flex items-center gap-4 pt-1 text-[11px] text-slate-500">
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block" /> Original Order (₹{optimisation.original_total.toLocaleString()})
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#00BAF2] inline-block" /> Optimised Order (₹{optimisation.optimised_total.toLocaleString()})
+                  </span>
+                </div>
+              </div>
+
+              {/* Priority Control Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-slate-500 uppercase bg-slate-50">
+                    <tr>
+                      <th className="py-2 px-3">Product</th>
+                      <th className="py-2 px-3">Merchant Priority</th>
+                      <th className="py-2 px-3">Qty</th>
+                      <th className="py-2 px-3">Status</th>
+                      <th className="py-2 px-3 text-right">Optimised ₹</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {optimisation.optimised_items.map((it) => (
+                      <tr key={it.id}>
+                        <td className="py-2.5 px-3 font-medium text-slate-900">{it.name}</td>
+                        <td className="py-2.5 px-3">
+                          <select
+                            value={items.find((x) => x.id === it.id)?.priority || it.priority}
+                            onChange={(e) => handlePriorityChange(it.id, e.target.value)}
+                            className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-medium bg-white"
+                          >
+                            <option value="essential">Essential (Highest)</option>
+                            <option value="high_margin">High Margin</option>
+                            <option value="festival">Festival</option>
+                            <option value="optional">Optional</option>
+                          </select>
+                        </td>
+                        <td className="py-2.5 px-3 text-xs">
+                          {it.original_qty} → <strong>{it.optimised_qty}</strong>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                              it.action === "kept"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : it.action === "reduced"
+                                ? "bg-amber-50 text-amber-700"
+                                : "bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {it.action}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-semibold">₹{it.optimised_total.toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Right: Explainability & Merchant Confirmation */}
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-col justify-between space-y-5">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 text-[#002970]">
+                  <Info className="w-5 h-5" />
+                  <h3 className="font-bold text-base">AI Explainability & Plan</h3>
+                </div>
+
+                <div className="bg-slate-50 rounded-xl p-3.5 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Optimised Order Value</span>
+                    <span className="font-bold">₹{optimisation.optimised_total.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Own Funds Applied</span>
+                    <span className="font-semibold text-emerald-700">- ₹{optimisation.own_funds.toLocaleString()}</span>
+                  </div>
+                  <div className="border-t border-slate-200 pt-2 flex justify-between">
+                    <span className="font-bold text-[#002970]">Safe Loan Requested</span>
+                    <span className="font-bold text-[#002970]">₹{optimisation.optimised_loan.toLocaleString()}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Plain-Language Reasons</p>
+                  <ul className="space-y-2">
+                    {optimisation.explanations.map((exp, idx) => (
+                      <li key={idx} className="flex items-start gap-2 text-xs text-slate-700 leading-relaxed">
+                        <ShieldCheck className="w-4 h-4 text-[#00BAF2] shrink-0 mt-0.5" />
+                        <span>{exp}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
+
+              <button
+                type="button"
+                onClick={handleConfirm}
+                disabled={submitting}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#002970] text-white font-bold hover:bg-blue-900 transition shadow-sm disabled:opacity-60"
+              >
+                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                Confirm & Submit to Lender →
+              </button>
+            </div>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
