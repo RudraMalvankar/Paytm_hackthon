@@ -1,5 +1,15 @@
 import { useEffect, useState } from "react";
-import { Building2, ShieldCheck, Store, BarChart3, CheckCircle2, MapPin, BadgeCheck, Wallet } from "lucide-react";
+import {
+  Building2,
+  Store,
+  BarChart3,
+  CheckCircle2,
+  MapPin,
+  BadgeCheck,
+  Wallet,
+  ChevronDown,
+  Check,
+} from "lucide-react";
 import { api } from "./api";
 import MerchantInputStep from "./components/MerchantInputStep";
 import ConsentAnalysisStep from "./components/ConsentAnalysisStep";
@@ -42,88 +52,76 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F3F6FA]">
-      {/* Executive Fintech Header */}
-      <header className="bg-gradient-to-r from-[#001B4E] via-[#002970] to-[#003996] text-white shadow-lg border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#00BAF2] to-[#0095D9] flex items-center justify-center font-extrabold text-[#001B4E] text-base shadow-md ring-2 ring-white/20">
+    <div className="min-h-screen flex flex-col bg-[#F6F8FB]">
+      {/* Clean Sticky Top Navigation */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/90">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          {/* Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-[#002970] to-[#00BAF2] flex items-center justify-center font-extrabold text-white text-sm shadow-sm">
               SB
             </div>
-            <div>
-              <div className="flex items-center gap-2.5">
-                <h1 className="text-lg font-bold tracking-tight text-white">Paytm StockBridge AI</h1>
-                <span className="text-[10px] uppercase tracking-wider bg-[#00BAF2]/15 text-[#38D2FF] border border-[#00BAF2]/35 px-2.5 py-0.5 rounded-full font-semibold">
-                  PS-3 Working Capital
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                  Paytm StockBridge AI
+                </h1>
+                <span className="hidden sm:inline-flex items-center text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-sky-50 text-[#002970] border border-sky-200/80">
+                  PS-3 Credit
                 </span>
               </div>
-              <p className="text-xs text-blue-200/90">Finance the need, not unnecessary debt.</p>
+              <p className="hidden sm:block text-[11px] text-slate-500 truncate">
+                Finance the need, not unnecessary debt.
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <div className="hidden md:flex items-center gap-1.5 text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-1 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              AI Engine & Gateway Live
-            </div>
-
-            <nav className="flex items-center gap-1 bg-black/20 p-1 rounded-xl border border-white/10">
-              {[
-                { id: "merchant", label: "Merchant App", icon: Store },
-                { id: "lender", label: "Lender & Payouts", icon: Building2 },
-                { id: "pilot", label: "Pilot & Audit", icon: BarChart3 },
-              ].map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                      active
-                        ? "bg-[#00BAF2] text-[#001B4E] shadow-sm"
-                        : "text-blue-100/90 hover:text-white hover:bg-white/10"
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+          {/* Segmented Navigation */}
+          <nav className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0">
+            {[
+              { id: "merchant", label: "Merchant", icon: Store },
+              { id: "lender", label: "Lender", icon: Building2 },
+              { id: "pilot", label: "Pilot", icon: BarChart3 },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                    active
+                      ? "bg-white text-[#002970] shadow-sm ring-1 ring-slate-200/80"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon className={`w-3.5 h-3.5 ${active ? "text-[#00BAF2]" : "text-slate-400"}`} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
         {activeTab === "merchant" && (
-          <div className="space-y-6">
-            {/* Merchant Persona & Stepper Bar */}
-            <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-start sm:items-center gap-3.5">
-                <div className="p-2.5 rounded-xl bg-sky-50 text-[#002970] border border-sky-100">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      Merchant Account
-                    </label>
-                    {selectedMerchant && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <BadgeCheck className="w-3 h-3" />
-                        KYC {selectedMerchant.kyc_status} • Score {selectedMerchant.credit_score}
-                      </span>
-                    )}
-                  </div>
+          <div className="space-y-5">
+            {/* Compact Merchant Context Bar */}
+            <div className="bg-white rounded-xl px-4 py-3 shadow-xs border border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 hidden sm:inline">
+                  Merchant
+                </span>
+                <div className="relative">
                   <select
                     value={selectedMerchantId}
                     onChange={(e) => {
                       setSelectedMerchantId(e.target.value);
                       resetWorkflow();
                     }}
-                    className="block text-sm font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer pr-4"
+                    className="appearance-none bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg pl-3 pr-8 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00BAF2]/40 cursor-pointer transition"
                   >
                     {merchants.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -131,59 +129,67 @@ export default function App() {
                       </option>
                     ))}
                   </select>
-                  {selectedMerchant && (
-                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-slate-400" />
-                        {selectedMerchant.city}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-medium text-slate-700 tabular-nums">
-                        <Wallet className="w-3 h-3 text-[#00BAF2]" />
-                        Own Cash: ₹{selectedMerchant.cash_in_hand.toLocaleString()}
-                      </span>
-                    </div>
-                  )}
+                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
 
-              {/* 3-Stage Stepper */}
-              <div className="flex items-center gap-2 flex-wrap">
-                {STEPS.map((st, idx) => {
-                  const isCurrent = merchantStep === idx;
-                  const isDone = idx < merchantStep;
-                  const canClick = idx === 0 || (idx === 1 && extraction) || (idx === 2 && affordabilityData);
-                  return (
-                    <button
-                      key={st.num}
-                      onClick={() => canClick && setMerchantStep(idx)}
-                      disabled={!canClick}
-                      className={`flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-left border transition-all ${
+              {selectedMerchant && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200/70">
+                    <MapPin className="w-3 h-3 text-slate-400" />
+                    {selectedMerchant.city}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-medium">
+                    <BadgeCheck className="w-3.5 h-3.5" />
+                    KYC {selectedMerchant.kyc_status} • {selectedMerchant.credit_score}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 text-[#002970] border border-sky-200/80 font-semibold tabular-nums">
+                    <Wallet className="w-3.5 h-3.5 text-[#00BAF2]" />
+                    Cash: ₹{selectedMerchant.cash_in_hand.toLocaleString()}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Clean 3-Column Equal Stepper */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {STEPS.map((st, idx) => {
+                const isCurrent = merchantStep === idx;
+                const isDone = idx < merchantStep;
+                const canClick = idx === 0 || (idx === 1 && extraction) || (idx === 2 && affordabilityData);
+                return (
+                  <button
+                    key={st.num}
+                    onClick={() => canClick && setMerchantStep(idx)}
+                    disabled={!canClick}
+                    className={`flex items-center gap-3 px-4 py-3 rounded-xl text-left border transition-all ${
+                      isCurrent
+                        ? "bg-white border-[#002970] ring-1 ring-[#002970]/20 shadow-sm"
+                        : isDone
+                        ? "bg-white border-emerald-200 hover:border-emerald-300"
+                        : "bg-white/60 border-slate-200/70 opacity-60 cursor-not-allowed"
+                    }`}
+                  >
+                    <span
+                      className={`w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-xs font-bold ${
                         isCurrent
-                          ? "bg-[#002970] text-white border-[#002970] shadow-sm"
+                          ? "bg-[#002970] text-white"
                           : isDone
-                          ? "bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:bg-emerald-50"
-                          : "bg-slate-50 text-slate-400 border-slate-200/80 cursor-not-allowed"
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-100 text-slate-500"
                       }`}
                     >
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold ${
-                          isCurrent
-                            ? "bg-[#00BAF2] text-[#002970]"
-                            : isDone
-                            ? "bg-emerald-600 text-white"
-                            : "bg-slate-200 text-slate-500"
-                        }`}
-                      >
-                        {isDone ? "✓" : st.num}
-                      </span>
-                      <div>
-                        <div className="text-xs font-bold leading-tight">{st.label}</div>
-                        <div className={`text-[10px] ${isCurrent ? "text-blue-200" : "text-slate-400"}`}>{st.sub}</div>
+                      {isDone ? <Check className="w-4 h-4" /> : st.num}
+                    </span>
+                    <div className="min-w-0">
+                      <div className={`text-xs font-bold truncate ${isCurrent ? "text-[#002970]" : "text-slate-800"}`}>
+                        {st.label}
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
+                      <div className="text-[11px] text-slate-500 truncate">{st.sub}</div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {submittedApp ? (
@@ -254,7 +260,7 @@ export default function App() {
       </main>
 
       <footer className="bg-white border-t border-slate-200/80 py-3.5 text-center text-xs text-slate-500">
-        Paytm StockBridge AI • Team <span className="font-semibold text-slate-700">TheNextBigThing</span> (Rudra, Sweta, Bhoomi) • Illustrative figures & simulated partner integrations for MVP demonstration
+        Paytm StockBridge AI • Team <span className="font-semibold text-slate-700">TheNextBigThing</span> (Rudra, Sweta, Bhoomi) • Illustrative figures & simulated partner integrations
       </footer>
     </div>
   );
