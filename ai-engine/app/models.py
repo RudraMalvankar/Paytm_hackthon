@@ -1,0 +1,94 @@
+from typing import List, Optional
+from pydantic import BaseModel, Field
+
+
+class InvoiceItem(BaseModel):
+    id: str
+    name: str
+    qty: int = Field(ge=1)
+    unit_price: float = Field(ge=0)
+    total: float = Field(ge=0)
+    priority: str = Field(default="essential", pattern="^(essential|high_margin|festival|optional)$")
+    margin_pct: float = Field(default=15.0, ge=0, le=100)
+
+
+class ExtractionRequest(BaseModel):
+    mode: str = Field(default="invoice", pattern="^(invoice|voice|preset)$")
+    raw_text: Optional[str] = None
+    language: str = "hi"
+    supplier_id: str = "SUP-001"
+    invoice_number: Optional[str] = None
+    preset_id: Optional[str] = None
+
+
+class AnomalyFlag(BaseModel):
+    code: str
+    severity: str  # low | medium | high
+    message: str
+
+
+class ExtractionResponse(BaseModel):
+    invoice_number: str
+    supplier_id: str
+    supplier_name: str
+    items: List[InvoiceItem]
+    total_amount: float
+    extraction_confidence: float
+    source_mode: str
+    anomalies: List[AnomalyFlag] = []
+
+
+class CashFlowSummary(BaseModel):
+    merchant_id: str
+    days_analyzed: int
+    avg_daily_inflow: float
+    monthly_projected_inflow: float
+    volatility_cv: float
+    conservative_monthly_inflow: float
+    stated_obligations: float
+    net_monthly_surplus: float
+
+
+class AffordabilityResult(BaseModel):
+    merchant_id: str
+    safe_loan_min: float
+    safe_loan_max: float
+    recommended_safe_loan: float
+    risk_band: str
+    reasons: List[str]
+
+
+class OptimizeOrderRequest(BaseModel):
+    merchant_id: str
+    supplier_id: str = "SUP-001"
+    invoice_number: str
+    own_funds: float = Field(ge=0)
+    items: List[InvoiceItem]
+    safe_loan_limit: Optional[float] = None
+
+
+class OptimisedItem(BaseModel):
+    id: str
+    name: str
+    original_qty: int
+    optimised_qty: int
+    unit_price: float
+    original_total: float
+    optimised_total: float
+    priority: str
+    margin_pct: float
+    action: str  # kept | reduced | deferred
+
+
+class OptimizeOrderResponse(BaseModel):
+    original_total: float
+    own_funds: float
+    requested_loan: float
+    safe_loan_limit: float
+    optimised_total: float
+    optimised_loan: float
+    savings_amount: float
+    borrowing_reduction_pct: float
+    optimised_items: List[OptimisedItem]
+    explanations: List[str]
+    needs_optimisation: bool
