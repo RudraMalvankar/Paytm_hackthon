@@ -7,7 +7,6 @@ import {
   MapPin,
   BadgeCheck,
   Wallet,
-  ChevronDown,
   Check,
 } from "lucide-react";
 import { api } from "./api";
@@ -114,24 +113,20 @@ export default function App() {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 hidden sm:inline">
                   Merchant
                 </span>
-                <div className="relative">
-                  <select
-                    value={selectedMerchantId}
-                    onChange={(e) => {
-                      setSelectedMerchantId(e.target.value);
-                      resetWorkflow();
-                    }}
-                    style={{ WebkitAppearance: "none", MozAppearance: "none", appearance: "none" }}
-                    className="bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg pl-3 pr-8 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00BAF2]/40 cursor-pointer transition"
-                  >
-                    {merchants.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} — {m.business_name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 text-slate-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                <select
+                  value={selectedMerchantId}
+                  onChange={(e) => {
+                    setSelectedMerchantId(e.target.value);
+                    resetWorkflow();
+                  }}
+                  className="bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00BAF2]/40 cursor-pointer transition"
+                >
+                  {merchants.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name} — {m.business_name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {selectedMerchant && (
