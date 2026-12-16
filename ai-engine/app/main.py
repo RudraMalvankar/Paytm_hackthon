@@ -13,6 +13,7 @@ from .services.anomaly import detect_anomalies
 from .services.cashflow import analyze_cashflow, compute_affordability
 from .services.extraction import extract_invoice_items
 from .services.optimiser import optimize_order
+from .db_routes import router as db_router
 
 app = FastAPI(
     title="Paytm StockBridge AI Engine",
@@ -26,6 +27,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(db_router)
 
 
 @app.on_event("startup")
