@@ -1,0 +1,226 @@
+import { useState } from "react";
+import { FileText, Mic, Sparkles, Upload, Loader2 } from "lucide-react";
+import { api } from "../api";
+
+const VOICE_PRESETS = {
+  hi: "10 bori chawal 1200 rupaye, 5 tin tel 2000 rupaye, 12 pack namkeen biscuit 500 rupaye aur 7 pack festival dry fruit 1000 rupaye chahiye",
+  mr: "10 bori tandul 1200 rupaye, 5 dabbe tel 2000 rupaye, 12 pack chaha biscuit 500 rupaye ani 7 festival dry fruit 1000 rupaye",
+  ta: "10 bag rice 1200, 5 tin oil 2000, 12 biscuit packs 500, 7 festival dry fruit 1000",
+};
+
+export default function MerchantInputStep({ suppliers, onExtracted }) {
+  const [mode, setMode] = useState("preset"); // preset | invoice | voice
+  const [supplierId, setSupplierId] = useState("SUP-001");
+  const [presetId, setPresetId] = useState("ramesh_festival");
+  const [rawText, setRawText] = useState(
+    "Toor Dal & Basmati Rice | 10 | 1200\nFortune Sunflower Oil 15L | 5 | 2000\nBiscuits & Namkeen | 12 | 500\nFestival Dry Fruit Hampers | 7 | 1000"
+  );
+  const [language, setLanguage] = useState("hi");
+  const [voiceText, setVoiceText] = useState(VOICE_PRESETS.hi);
+  const [listening, setListening] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleVoiceRecord = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setVoiceText(VOICE_PRESETS[language] || VOICE_PRESETS.hi);
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = language === "hi" ? "hi-IN" : language === "mr" ? "mr-IN" : language === "ta" ? "ta-IN" : "en-IN";
+    rec.onstart = () => setListening(true);
+    rec.onend = () => setListening(false);
+    rec.onresult = (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript;
+      if (transcript) setVoiceText(transcript);
+    };
+    rec.start();
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    try {
+      const payload = {
+        mode,
+        supplier_id: supplierId,
+        preset_id: mode === "preset" ? presetId : undefined,
+        raw_text: mode === "invoice" ? rawText : mode === "voice" ? voiceText : undefined,
+        language,
+      };
+      const data = await api.extractInvoice(payload);
+      onExtracted(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">Step 1 & 2: Supplier Order Input & AI Extraction</h2>
+          <p className="text-sm text-slate-500">
+            Upload a supplier invoice or speak in your regional language. AI extracts items, quantities, and prices.
+          </p>
+        </div>
+        <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
+          {[
+            { id: "preset", label: "Demo Preset", icon: Sparkles },
+            { id: "invoice", label: "Invoice OCR", icon: FileText },
+            { id: "voice", label: "Regional Voice", icon: Mic },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  mode === tab.id ? "bg-[#002970] text-white shadow" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Verified Supplier */}
+      <div>
+        <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+          Verified Supplier (Paytm Registry)
+        </label>
+        <select
+          value={supplierId}
+          onChange={(e) => setSupplierId(e.target.value)}
+          className="w-full sm:w-96 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-[#00BAF2] focus:outline-none"
+        >
+          {suppliers.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} ({s.gstin}) — {s.upi_vpa}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {mode === "preset" && (
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div
+            onClick={() => setPresetId("ramesh_festival")}
+            className={`p-4 rounded-xl border-2 cursor-pointer transition ${
+              presetId === "ramesh_festival" ? "border-[#00BAF2] bg-sky-50/50" : "border-slate-200 hover:border-slate-300"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-900">Ramesh Festival Kirana Order</span>
+              <span className="text-xs font-bold bg-[#002970] text-white px-2 py-0.5 rounded-full">₹35,000</span>
+            </div>
+            <p className="text-xs text-slate-600 mt-1.5">
+              4 SKU groups: Dal & Rice (₹12k), Sunflower Oil (₹10k), Biscuits/Tea (₹6k), Festival Dry Fruits (₹7k).
+            </p>
+          </div>
+
+          <div
+            onClick={() => setPresetId("kirana_weekly")}
+            className={`p-4 rounded-xl border-2 cursor-pointer transition ${
+              presetId === "kirana_weekly" ? "border-[#00BAF2] bg-sky-50/50" : "border-slate-200 hover:border-slate-300"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-900">Weekly Grocery Restock</span>
+              <span className="text-xs font-bold bg-[#002970] text-white px-2 py-0.5 rounded-full">₹26,900</span>
+            </div>
+            <p className="text-xs text-slate-600 mt-1.5">
+              3 SKU groups: Atta 50kg (₹12.8k), Detergents (₹6.6k), Cold Drinks (₹7.5k).
+            </p>
+          </div>
+        </div>
+      )}
+
+      {mode === "invoice" && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
+              Invoice Line Items (Item | Qty | Unit Price)
+            </label>
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#002970] cursor-pointer hover:underline">
+              <Upload className="w-3.5 h-3.5" />
+              Upload .txt/.csv
+              <input
+                type="file"
+                accept=".txt,.csv"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  file.text().then(setRawText);
+                }}
+              />
+            </label>
+          </div>
+          <textarea
+            rows={5}
+            value={rawText}
+            onChange={(e) => setRawText(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm font-mono focus:ring-2 focus:ring-[#00BAF2] focus:outline-none"
+          />
+        </div>
+      )}
+
+      {mode === "voice" && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <select
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value);
+                setVoiceText(VOICE_PRESETS[e.target.value] || VOICE_PRESETS.hi);
+              }}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="hi">Hindi (हिन्दी)</option>
+              <option value="mr">Marathi (मराठी)</option>
+              <option value="ta">Tamil / English</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleVoiceRecord}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
+                listening ? "bg-rose-600 text-white animate-pulse" : "bg-sky-100 text-[#002970] hover:bg-sky-200"
+              }`}
+            >
+              <Mic className="w-4 h-4" />
+              {listening ? "Listening..." : "Speak Order (or Load Preset)"}
+            </button>
+          </div>
+          <textarea
+            rows={3}
+            value={voiceText}
+            onChange={(e) => setVoiceText(e.target.value)}
+            className="w-full rounded-xl border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-[#00BAF2] focus:outline-none"
+          />
+        </div>
+      )}
+
+      {error && <p className="text-sm text-rose-600 font-medium">{error}</p>}
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={loading}
+          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#002970] text-white font-semibold hover:bg-blue-900 transition disabled:opacity-60"
+        >
+          {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+          Extract Items & Check Anomalies →
+        </button>
+      </div>
+    </form>
+  );
+}
