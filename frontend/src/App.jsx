@@ -19,7 +19,7 @@ import PilotDashboard from "./components/PilotDashboard";
 
 const STEPS = [
   { num: 1, label: "Invoice / Voice Input", sub: "OCR & Speech AI" },
-  { num: 2, label: "QR Consent & Affordability", sub: "60d Cash-Flow Check" },
+  { num: 2, label: "Consent & Affordability", sub: "60d Cash-Flow Check" },
   { num: 3, label: "Safe Order Optimisation", sub: "Constrained Plan" },
 ];
 
@@ -121,7 +121,8 @@ export default function App() {
                       setSelectedMerchantId(e.target.value);
                       resetWorkflow();
                     }}
-                    className="appearance-none bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg pl-3 pr-8 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00BAF2]/40 cursor-pointer transition"
+                    style={{ WebkitAppearance: "none", MozAppearance: "none", appearance: "none" }}
+                    className="bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-lg pl-3 pr-8 py-1.5 text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#00BAF2]/40 cursor-pointer transition"
                   >
                     {merchants.map((m) => (
                       <option key={m.id} value={m.id}>
