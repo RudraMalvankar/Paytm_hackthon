@@ -1,5 +1,17 @@
+import os
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+
+# Auto-load root .env for local runs (skipped when pytest sets STOCKBRIDGE_DB_PATH)
+if "STOCKBRIDGE_DB_PATH" not in os.environ and "DATABASE_URL" not in os.environ:
+    _env_file = Path(__file__).resolve().parents[2] / ".env"
+    if _env_file.exists():
+        for _ln in _env_file.read_text(encoding="utf-8").splitlines():
+            _ln = _ln.strip()
+            if _ln and not _ln.startswith("#") and "=" in _ln:
+                _k, _v = _ln.split("=", 1)
+                os.environ.setdefault(_k.strip(), _v.strip())
 from db import get_connection, seed_database
 from .models import (
     AffordabilityResult,
