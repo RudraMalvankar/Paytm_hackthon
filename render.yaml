@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: stockbridge-ai-engine
+    runtime: docker
+    dockerfilePath: ./ai-engine/Dockerfile
+    dockerContext: ./ai-engine
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_DEMO_MODE
+        value: "false"
+      - key: AI_KILL_SWITCH
+        value: "false"
+
+  - type: web
+    name: stockbridge-api-gateway
+    runtime: docker
+    dockerfilePath: ./gateway/Dockerfile
+    dockerContext: ./gateway
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: AI_ENGINE_URL
+        fromService:
+          type: web
+          name: stockbridge-ai-engine
+          property: url
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false

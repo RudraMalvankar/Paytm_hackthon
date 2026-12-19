@@ -1,4 +1,4 @@
-const BASE = "/api";
+const BASE = import.meta.env.VITE_API_BASE || "/api";
 const tokenPromiseCache = {};
 
 async function getToken(role = "merchant") {
@@ -59,6 +59,10 @@ export const api = {
     request("/workflow/optimize", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   explainOffer: (payload) =>
     request("/workflow/explain", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  speakOffer: (payload) =>
+    request("/workflow/speak", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  uploadQrCsv: (merchantId, csvText) =>
+    request(`/workflow/merchants/${merchantId}/qr-upload`, { method: "POST", body: JSON.stringify({ csv_text: csvText }) }, "merchant"),
   confirmApplication: (payload) =>
     request("/workflow/confirm", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   getApplications: () => request("/lender/applications", {}, "lender"),

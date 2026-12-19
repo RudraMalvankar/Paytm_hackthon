@@ -361,3 +361,41 @@ def generate_lender_reasoning(
     if llm_text and verify_numbers_grounded(llm_text, allowed):
         return llm_text.strip(), provider
     return fallback, "deterministic_template"
+
+
+def synthesize_speech_openai(text: str, language: str = "hi") -> Optional[str]:
+    """Generate MP3 speech audio via OpenAI tts-1 (cached by text hash)."""
+    cfg = _get_config()
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["openai_key"]:
+        return None
+    clean_text = text.strip()[:600]
+    if not clean_text:
+        return None
+
+    cache_key = hashlib.sha256(f"tts|{language}|{clean_text}".encode("utf-8")).hexdigest()
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                "https://api.openai.com/v1/audio/speech",
+                headers={
+                    "Authorization": f"Bearer {cfg['openai_key']}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": os.environ.get("OPENAI_TTS_MODEL", "tts-1"),
+                    "voice": "nova",
+                    "input": clean_text,
+                    "response_format": "mp3",
+                },
+            )
+            if resp.status_code != 200:
+                return None
+            b64 = base64.b64encode(resp.content).decode("ascii")
+            _cache_set(cache_key, b64, cfg["max_cache"])
+            return b64
+    except Exception:
+        return None

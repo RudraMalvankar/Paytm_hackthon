@@ -32,6 +32,7 @@ from .services.llm_client import (
     extract_items_from_image,
     generate_grounded_explanation,
     generate_lender_reasoning,
+    synthesize_speech_openai,
     transcribe_audio_openai,
 )
 from .services.optimiser import optimize_order
@@ -245,3 +246,15 @@ def api_lender_reasoning(payload: dict) -> dict:
 @app.get("/ai/backtest")
 def api_backtest() -> dict:
     return run_synthetic_backtest()
+
+
+@app.post("/ai/speak")
+def api_speak(payload: dict) -> dict:
+    text = str(payload.get("text", "")).strip()
+    language = str(payload.get("language", "hi"))
+    if not text:
+        raise HTTPException(status_code=400, detail="Text is required for speech synthesis.")
+    audio_b64 = synthesize_speech_openai(text, language)
+    if not audio_b64:
+        raise HTTPException(status_code=503, detail="Live OpenAI TTS unavailable; use browser speech fallback.")
+    return {"audio_base64": audio_b64, "mime_type": "audio/mpeg", "provider": "openai:tts-1"}

@@ -1,9 +1,11 @@
+import csv
+import io
 import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from db import get_connection, log_audit
 from .services.cashflow import analyze_cashflow
 from .services.kfs import build_kfs_and_schedule
@@ -15,6 +17,10 @@ class ConsentPayload(BaseModel):
     merchant_id: str
     scope: str = "PAYTM_UPI_QR_HISTORY_60D"
     granted: bool = True
+
+
+class QrCsvUploadPayload(BaseModel):
+    csv_text: str = Field(min_length=10, max_length=100_000)
 
 
 class ApplicationCreatePayload(BaseModel):
@@ -71,6 +77,57 @@ def get_merchant(merchant_id: str) -> Dict[str, Any]:
         "recent_qr_transactions": [dict(r) for r in reversed(qr)],
         "consents": [dict(c) for c in consents],
     }
+
+
+@router.post("/merchants/{merchant_id}/qr-upload")
+def upload_merchant_qr_csv(merchant_id: str, payload: QrCsvUploadPayload) -> Dict[str, Any]:
+    conn = get_connection()
+    row = conn.execute("SELECT id FROM merchants WHERE id = ?", (merchant_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Merchant not found")
+
+    parsed_rows = []
+    reader = csv.reader(io.StringIO(payload.csv_text.strip()))
+    for raw in reader:
+        if not raw or len(raw) < 2:
+            continue
+        date_str = raw[0].strip()
+        amt_str = raw[1].strip().replace("₹", "").replace(",", "")
+        try:
+            inflow = float(amt_str)
+        except ValueError:
+            continue  # Skip header or non-numeric rows
+        if inflow < 0 or inflow > 1_000_000:
+            continue
+        tx_cnt = 10
+        if len(raw) >= 3:
+            try:
+                tx_cnt = max(1, int(raw[2].strip().replace(",", "")))
+            except ValueError:
+                tx_cnt = 10
+        parsed_rows.append((merchant_id, date_str[:20], round(inflow, 2), tx_cnt))
+        if len(parsed_rows) >= 365:
+            break
+
+    if len(parsed_rows) < 3:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail="CSV must contain at least 3 valid rows of (date, inflow_amount[, tx_count]).",
+        )
+
+    conn.execute("DELETE FROM qr_transactions WHERE merchant_id = ?", (merchant_id,))
+    conn.executemany(
+        "INSERT INTO qr_transactions (merchant_id, tx_date, inflow_amount, tx_count) VALUES (?, ?, ?, ?)",
+        parsed_rows,
+    )
+    conn.commit()
+    conn.close()
+
+    avg_inflow = round(sum(r[2] for r in parsed_rows) / len(parsed_rows), 2)
+    log_audit("merchant", merchant_id, "QR_CSV_UPLOADED", "qr_transactions", merchant_id, {"days": len(parsed_rows), "avg_daily_inflow": avg_inflow})
+    return {"merchant_id": merchant_id, "days_imported": len(parsed_rows), "avg_daily_inflow": avg_inflow}
 
 
 @router.get("/suppliers")

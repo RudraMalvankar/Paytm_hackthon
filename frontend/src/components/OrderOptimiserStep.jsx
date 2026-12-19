@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Info, Loader2, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { CheckCircle2, Info, Loader2, RefreshCw, ShieldCheck, Sparkles, Volume2 } from "lucide-react";
 import { api } from "../api";
 
 export default function OrderOptimiserStep({
@@ -16,6 +16,30 @@ export default function OrderOptimiserStep({
   const [error, setError] = useState("");
   const [explainLang, setExplainLang] = useState(merchant.preferred_language === "mr" ? "mr" : "hi");
   const [localExplain, setLocalExplain] = useState(null);
+  const [speaking, setSpeaking] = useState(false);
+
+  const handlePlaySoundbox = async () => {
+    const text = localExplain?.explanation;
+    if (!text) return;
+    setSpeaking(true);
+    try {
+      const res = await api.speakOffer({ text, language: explainLang });
+      const audio = new Audio(`data:${res.mime_type};base64,${res.audio_base64}`);
+      audio.onended = () => setSpeaking(false);
+      audio.onerror = () => setSpeaking(false);
+      await audio.play();
+    } catch {
+      if ("speechSynthesis" in window) {
+        const utt = new SpeechSynthesisUtterance(text);
+        utt.lang = explainLang === "mr" ? "mr-IN" : "hi-IN";
+        utt.onend = () => setSpeaking(false);
+        utt.onerror = () => setSpeaking(false);
+        window.speechSynthesis.speak(utt);
+      } else {
+        setSpeaking(false);
+      }
+    }
+  };
 
   const { cashflow, affordability } = affordabilityData;
 
@@ -314,6 +338,17 @@ export default function OrderOptimiserStep({
                   <p className="text-xs text-slate-800 leading-relaxed">
                     {localExplain?.explanation || "Loading localized summary..."}
                   </p>
+                  {localExplain?.explanation && (
+                    <button
+                      type="button"
+                      onClick={handlePlaySoundbox}
+                      disabled={speaking}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#002970] text-white text-[11px] font-semibold hover:bg-blue-900 transition disabled:opacity-60"
+                    >
+                      <Volume2 className={`w-3.5 h-3.5 ${speaking ? "animate-pulse" : ""}`} />
+                      {speaking ? "Playing Soundbox..." : "Play Soundbox Audio"}
+                    </button>
+                  )}
                 </div>
 
                 {/* RBI Digital Lending Compliance & Cooling-Off Disclosure */}

@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://stockbridge-api-gateway.onrender.com/api/$1"
+    }
+  ]
+}

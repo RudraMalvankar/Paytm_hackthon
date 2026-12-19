@@ -156,6 +156,31 @@ router.post("/explain", requireRole("merchant", "admin"), async (req, res) => {
   }
 });
 
+router.post("/speak", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const data = await proxyJson(
+      "/ai/speak",
+      { method: "POST", body: JSON.stringify(req.body) },
+      { timeoutMs: 25_000, retries: 0 }
+    );
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
+router.post("/merchants/:id/qr-upload", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const data = await proxyJson(`/db/merchants/${encodeURIComponent(req.params.id)}/qr-upload`, {
+      method: "POST",
+      body: JSON.stringify(req.body),
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
 router.post("/confirm", requireRole("merchant", "admin"), async (req, res) => {
   try {
     const data = await proxyJson("/db/applications", {

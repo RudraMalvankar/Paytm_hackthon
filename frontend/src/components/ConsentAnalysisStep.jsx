@@ -1,19 +1,43 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Lock, TrendingUp, Loader2, Activity } from "lucide-react";
+import { AlertTriangle, Lock, TrendingUp, Loader2, Activity, Upload } from "lucide-react";
 import { api } from "../api";
 
 export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }) {
   const [consented, setConsented] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [uploadingCsv, setUploadingCsv] = useState(false);
+  const [csvNotice, setCsvNotice] = useState("");
   const [qrHistory, setQrHistory] = useState([]);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const loadQrHistory = () => {
     api
       .getMerchantDetail(merchant.id)
       .then((res) => setQrHistory(res.recent_qr_transactions || []))
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadQrHistory();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merchant.id]);
+
+  const handleQrCsvUpload = async (file) => {
+    if (!file) return;
+    setUploadingCsv(true);
+    setError("");
+    setCsvNotice("");
+    try {
+      const text = await file.text();
+      const res = await api.uploadQrCsv(merchant.id, text);
+      setCsvNotice(`Imported ${res.days_imported} days (avg ₹${res.avg_daily_inflow.toLocaleString()}/day).`);
+      loadQrHistory();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingCsv(false);
+    }
+  };
 
   const requestedLoan = Math.max(0, extraction.total_amount - merchant.cash_in_hand);
   const maxInflow = Math.max(...qrHistory.map((q) => q.inflow_amount), 1);
@@ -108,13 +132,23 @@ export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }
         {/* 30-Day Paytm UPI QR Inflow Preview */}
         {qrHistory.length > 0 && (
           <div className="bg-slate-50/80 rounded-xl p-4 border border-slate-200/70 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-slate-700 flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5 text-[#00BAF2]" />
                 Paytm UPI QR Daily Settlement Pulse (Last {qrHistory.length} Days)
               </span>
-              <span className="text-[11px] text-slate-500">Consented Read-Only Feed</span>
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-[#002970] cursor-pointer hover:bg-slate-100 transition">
+                <Upload className="w-3 h-3" />
+                {uploadingCsv ? "Importing..." : "Upload Real QR/Bank CSV"}
+                <input
+                  type="file"
+                  accept=".csv,.txt"
+                  className="hidden"
+                  onChange={(e) => handleQrCsvUpload(e.target.files?.[0])}
+                />
+              </label>
             </div>
+            {csvNotice && <p className="text-[11px] text-emerald-700 font-semibold">{csvNotice}</p>}
             <div className="flex items-end gap-1 h-14 pt-1">
               {qrHistory.map((q, i) => {
                 const h = Math.max(15, Math.round((q.inflow_amount / maxInflow) * 100));
