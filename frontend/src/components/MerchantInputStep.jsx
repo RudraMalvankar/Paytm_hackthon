@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarClock, FileText, Mic, Sparkles, Loader2 } from "lucide-react";
+import { CalendarClock, FileText, Mic, Sparkles, Upload, Loader2 } from "lucide-react";
 import { api } from "../api";
 
 const VOICE_PRESETS = {

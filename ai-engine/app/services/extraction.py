@@ -31,6 +31,7 @@ PRESET_INVOICES = {
 
 VOICE_KEYWORDS_PRIORITY = {
     "chawal": "essential",
+    "tandul": "essential",
     "rice": "essential",
     "dal": "essential",
     "atta": "essential",
@@ -41,6 +42,7 @@ VOICE_KEYWORDS_PRIORITY = {
     "biscuit": "high_margin",
     "tea": "high_margin",
     "chai": "high_margin",
+    "chaha": "high_margin",
     "dry fruit": "festival",
     "diwali": "festival",
     "festival": "festival",
@@ -77,8 +79,8 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
     items: List[InvoiceItem] = []
 
     if mode == "voice":
-        # Parse clauses separated by comma, 'aur', 'and', or newline
-        clauses = [c.strip() for c in re.split(r"[,;\n]+|\baur\b|\band\b", text, flags=re.IGNORECASE) if c.strip()]
+        # Parse clauses separated by comma, 'aur', 'ani', 'and', or newline
+        clauses = [c.strip() for c in re.split(r"[,;\n]+|\baur\b|\bani\b|\band\b", text, flags=re.IGNORECASE) if c.strip()]
         for idx, clause in enumerate(clauses, start=1):
             nums = [int(n) for n in re.findall(r"\d+", clause)]
             if len(nums) >= 2:
@@ -91,8 +93,8 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
                 total = unit_price
             else:
                 continue
-            # Clean item name by removing numbers and currency words
-            clean_name = re.sub(r"\b(\d+|rupaye|rs|inr|ka|ke|ki|bori|tin|pack|packs|chahiye)\b", "", clause, flags=re.IGNORECASE)
+            # Clean item name by removing numbers and currency/unit words
+            clean_name = re.sub(r"\b(\d+|rupaye|rs|inr|ka|ke|ki|bori|tin|dabbe|pack|packs|chahiye)\b", "", clause, flags=re.IGNORECASE)
             clean_name = re.sub(r"\s+", " ", clean_name).strip(" -:") or f"Stock Item {idx}"
             prio, margin = _infer_priority(clean_name)
             items.append(
@@ -109,22 +111,33 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
         if items:
             return f"VOICE-{uuid.uuid4().hex[:6].upper()}", items, 0.91
 
-    # OCR / structured invoice text parsing: lines like "Rice | 10 | 1200" or "Rice x 10 @ 1200" or "Rice - 12000"
+    # OCR / structured invoice text parsing: lines like "Item | 10 | 1200" or "Rice x 10 @ 1200" or "Rice - 12000"
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     for idx, line in enumerate(lines, start=1):
-        nums = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", line)]
+        if "|" in line:
+            parts = [p.strip() for p in line.split("|") if p.strip()]
+            name_part = parts[0]
+            num_source = " ".join(parts[1:]) if len(parts) > 1 else line
+            nums = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", num_source)]
+        else:
+            split_parts = re.split(r"[x@\-–]", line, maxsplit=1)
+            name_part = split_parts[0].strip()
+            num_source = split_parts[1] if len(split_parts) > 1 else line
+            nums = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", num_source)]
+            if not nums:
+                nums = [float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", line)]
+
         if not nums:
             continue
         if len(nums) >= 2:
-            qty = max(1, int(nums[0]))
-            unit_price = nums[1]
+            qty = max(1, min(10000, int(nums[0])))
+            unit_price = max(0.0, min(500000.0, nums[1]))
             total = round(qty * unit_price, 2)
         else:
             qty = 1
-            unit_price = nums[0]
-            total = nums[0]
-        name_part = re.split(r"[|x@\-–]", line)[0].strip()
-        name_part = re.sub(r"\d+", "", name_part).strip() or f"Invoice Item {idx}"
+            unit_price = max(0.0, min(500000.0, nums[0]))
+            total = unit_price
+        name_part = name_part or f"Invoice Item {idx}"
         prio, margin = _infer_priority(name_part)
         items.append(
             InvoiceItem(
