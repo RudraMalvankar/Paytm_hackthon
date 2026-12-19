@@ -4,14 +4,64 @@ import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Optional
 
 DB_PATH = Path(os.environ.get("STOCKBRIDGE_DB_PATH", Path(__file__).parent / "stockbridge.db"))
 SCHEMA_PATH = Path(__file__).parent / "schema.sql"
+POSTGRES_SCHEMA_PATH = Path(__file__).parent / "schema_postgres.sql"
 
 
-def get_connection() -> sqlite3.Connection:
-    """Return a SQLite connection with row_factory enabled."""
+def _get_database_url() -> str:
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+def is_postgres() -> bool:
+    url = _get_database_url()
+    return url.startswith("postgres://") or url.startswith("postgresql://")
+
+
+def _translate_sql_for_postgres(sql: str) -> str:
+    out = sql.replace("?", "%s")
+    if "INSERT OR IGNORE INTO" in out.upper():
+        out = re.sub(r"INSERT\s+OR\s+IGNORE\s+INTO", "INSERT INTO", out, flags=re.IGNORECASE)
+        out = out.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+    return out
+
+
+class PgConnectionWrapper:
+    """Thin wrapper around psycopg connection matching sqlite3.Connection's execute/executemany API."""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def execute(self, sql: str, params: Iterable[Any] = ()) -> Any:
+        pg_sql = _translate_sql_for_postgres(sql)
+        cur = self._conn.cursor()
+        cur.execute(pg_sql, tuple(params))
+        return cur
+
+    def executemany(self, sql: str, seq_of_params: Iterable[Iterable[Any]]) -> Any:
+        pg_sql = _translate_sql_for_postgres(sql)
+        cur = self._conn.cursor()
+        cur.executemany(pg_sql, [tuple(p) for p in seq_of_params])
+        return cur
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def get_connection() -> Any:
+    """Return a PostgreSQL (Neon) connection when DATABASE_URL is set, otherwise SQLite."""
+    if is_postgres():
+        import psycopg
+        from psycopg.rows import dict_row
+
+        conn = psycopg.connect(_get_database_url(), row_factory=dict_row)
+        return PgConnectionWrapper(conn)
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
@@ -19,8 +69,17 @@ def get_connection() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    """Initialize database tables from schema.sql."""
+    """Initialize database tables from schema_postgres.sql (Neon) or schema.sql (SQLite)."""
     conn = get_connection()
+    if is_postgres():
+        with open(POSTGRES_SCHEMA_PATH, "r", encoding="utf-8") as f:
+            statements = [s.strip() for s in f.read().split(";") if s.strip()]
+        for stmt in statements:
+            conn.execute(stmt)
+        conn.commit()
+        conn.close()
+        return
+
     with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
         conn.executescript(f.read())
     conn.commit()
@@ -49,7 +108,6 @@ def mask_pii(obj: Any) -> Any:
     if isinstance(obj, list):
         return [mask_pii(item) for item in obj]
     if isinstance(obj, str):
-        # Mask Indian mobile numbers (+91-XXXXX-XXXXX or 10-digit) and UPI VPAs
         obj = re.sub(r"(\+91[-\s]?)?\d{5}[-\s]?\d{5}", lambda m: _mask_string(m.group(0)), obj)
         obj = re.sub(r"\b[\w.\-]+@[\w.\-]+\b", lambda m: _mask_string(m.group(0)), obj)
     return obj
