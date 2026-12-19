@@ -6,19 +6,23 @@ const AI_ENGINE_URL = process.env.AI_ENGINE_URL || "http://localhost:8000";
 
 export async function proxyJson(path, options = {}, { timeoutMs = 15_000, retries = 1 } = {}) {
   let lastErr;
+  const { headers: optHeaders, ...restOptions } = options;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const resp = await fetch(`${AI_ENGINE_URL}${path}`, {
-        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        ...restOptions,
+        headers: { "Content-Type": "application/json", ...(optHeaders || {}) },
         signal: controller.signal,
-        ...options,
       });
       clearTimeout(timer);
       const data = await resp.json();
       if (!resp.ok) {
-        const err = new Error(data.detail || "AI Engine error");
+        const msg = Array.isArray(data.detail)
+          ? data.detail.map((d) => d.msg || JSON.stringify(d)).join("; ")
+          : data.detail || "AI Engine error";
+        const err = new Error(msg);
         err.status = resp.status;
         throw err;
       }

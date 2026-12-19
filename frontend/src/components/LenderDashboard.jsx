@@ -43,6 +43,7 @@ export default function LenderDashboard() {
     setAdjustAmount(String(app.optimised_loan));
     setTenureDays(app.kfs?.tenure_days ? String(app.kfs.tenure_days) : "");
     setReasoning("");
+    setRepayments([]);
     const rep = await api.getRepayments(app.id);
     setRepayments(rep);
     api
@@ -238,7 +239,7 @@ export default function LenderDashboard() {
                   </select>
                   <input
                     type="text"
-                    placeholder="Lender policy notes (optional)"
+                    placeholder="Policy notes (optional)"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     className="rounded-xl border border-slate-300 px-3 py-2 text-sm"

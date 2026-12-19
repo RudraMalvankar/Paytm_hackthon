@@ -23,7 +23,18 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.getTrigger(merchantId).then(setTrigger).catch(() => setTrigger(null));
+    let cancelled = false;
+    api
+      .getTrigger(merchantId)
+      .then((data) => {
+        if (!cancelled) setTrigger(data);
+      })
+      .catch(() => {
+        if (!cancelled) setTrigger(null);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [merchantId]);
 
   const handleVoiceRecord = () => {

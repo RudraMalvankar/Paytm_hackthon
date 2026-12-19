@@ -6,11 +6,14 @@ export default function PilotDashboard() {
   const [pilot, setPilot] = useState(null);
   const [backtest, setBacktest] = useState(null);
   const [logs, setLogs] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.getPilotMetrics().then(setPilot).catch(console.error);
-    api.getBacktest().then(setBacktest).catch(console.error);
-    api.getAuditLogs().then(setLogs).catch(console.error);
+    Promise.all([
+      api.getPilotMetrics().then(setPilot).catch(console.error),
+      api.getBacktest().then(setBacktest).catch(console.error),
+      api.getAuditLogs().then(setLogs).catch(console.error),
+    ]).finally(() => setLoading(false));
   }, []);
 
   return (
@@ -105,7 +108,9 @@ export default function PilotDashboard() {
           <Activity className="w-5 h-5 text-[#002970]" />
           Append-Only Compliance &amp; Consent Audit Trail (PII Masked)
         </h3>
-        {logs.length === 0 ? (
+        {loading ? (
+          <p className="text-xs text-slate-500 py-4">Loading audit logs...</p>
+        ) : logs.length === 0 ? (
           <div className="flex items-center gap-2 text-xs text-slate-500 py-4">
             <ShieldAlert className="w-4 h-4" />
             No audit events recorded yet. Submit a merchant workflow to generate audit logs.

@@ -1,28 +1,36 @@
 const BASE = "/api";
-const tokenCache = {};
+const tokenPromiseCache = {};
 
 async function getToken(role = "merchant") {
-  if (tokenCache[role]) return tokenCache[role];
-  const res = await fetch(`${BASE}/auth/login`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role }),
-  });
-  if (!res.ok) throw new Error("Failed to authenticate demo session");
-  const data = await res.json();
-  tokenCache[role] = data.token;
-  return data.token;
+  if (!tokenPromiseCache[role]) {
+    tokenPromiseCache[role] = fetch(`${BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to authenticate demo session");
+        const data = await res.json();
+        return data.token;
+      })
+      .catch((err) => {
+        delete tokenPromiseCache[role];
+        throw err;
+      });
+  }
+  return tokenPromiseCache[role];
 }
 
 async function request(path, options = {}, role = "merchant") {
   const token = await getToken(role);
+  const { headers: optHeaders, ...restOptions } = options;
   const res = await fetch(`${BASE}${path}`, {
+    ...restOptions,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
-      ...(options.headers || {}),
+      ...(optHeaders || {}),
     },
-    ...options,
   });
   const data = await res.json();
   if (!res.ok) {
