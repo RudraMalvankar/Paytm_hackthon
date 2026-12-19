@@ -107,3 +107,20 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     response_json TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS order_snapshots (
+    id TEXT PRIMARY KEY,
+    merchant_id TEXT NOT NULL,
+    consent_id TEXT NOT NULL,
+    policy_version TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    request_json TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    context_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS repayment_events (
+    event_id TEXT PRIMARY KEY,
+    repayment_id INTEGER NOT NULL,
+    amount REAL NOT NULL,
+    created_at TEXT NOT NULL
+);

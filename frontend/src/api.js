@@ -40,6 +40,8 @@ async function request(path, options = {}, role = "merchant") {
 }
 
 export const api = {
+  getApplication: (id) => request(`/workflow/applications/${id}`),
+  acceptTerms: (id) => request(`/workflow/applications/${id}/accept`, { method: "POST" }),
   getMerchants: () => request("/merchants"),
   getMerchantDetail: (id) => request(`/merchants/${id}`),
   getSuppliers: () => request("/suppliers"),

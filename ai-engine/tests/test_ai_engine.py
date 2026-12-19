@@ -12,7 +12,8 @@ from app.main import app  # noqa: E402
 from db.seed import seed_database  # noqa: E402
 
 seed_database()
-client = TestClient(app)
+client = TestClient(app, headers={"X-Internal-Token": "local-demo-internal-token", "X-Actor-Role": "admin", "X-Actor-Id": "TEST-ADMIN"})
+client.post("/db/consent", json={"merchant_id": "M-RAMESH-001", "granted": True})
 
 
 def test_health():
@@ -96,6 +97,7 @@ def test_end_to_end_application_and_lender_decision():
             "merchant_id": "M-RAMESH-001",
             "supplier_id": "SUP-001",
             "invoice_number": ext["invoice_number"],
+            "snapshot_id": opt["snapshot_id"],
             "original_total": opt["original_total"],
             "own_funds": opt["own_funds"],
             "requested_loan": opt["requested_loan"],
@@ -119,9 +121,12 @@ def test_end_to_end_application_and_lender_decision():
     )
     assert dec_res.status_code == 200
     dec = dec_res.json()
-    assert dec["status"] == "DISBURSED"
+    assert dec["status"] == "APPROVED_PENDING_ACCEPTANCE"
     assert dec["kfs"]["sanctioned_amount"] == 18000.0
-    assert dec["utr"].startswith("UTR")
+    assert "utr" not in dec
+    accepted = client.post(f"/db/applications/{app_id}/accept", headers={"X-Actor-Role": "merchant", "X-Actor-Id": "M-RAMESH-001"})
+    assert accepted.status_code == 200
+    assert accepted.json()["status"] == "SIMULATED_DISBURSED"
     assert dec["kfs"]["apr_effective_pct"] > 18.0
     assert dec["kfs"]["apr_nominal_pct"] > 18.0
 
@@ -132,7 +137,7 @@ def test_end_to_end_application_and_lender_decision():
         json={"decision": "APPROVE", "lender_notes": "Approved in E2E test"},
     )
     assert dec_retry.status_code == 200
-    assert dec_retry.json()["utr"] == dec["utr"]
+    assert dec_retry.json() == dec
 
     # Full repayment schedule generated (all tenure_days rows, exact sum)
     rep_res = client.get(f"/db/repayments?application_id={app_id}")
@@ -226,7 +231,8 @@ def test_pii_masking_consent_withdraw_trigger_and_backtest():
 
     trig = client.get("/ai/triggers/M-RAMESH-001")
     assert trig.status_code == 200
-    assert "Diwali" in trig.json()["festival_name"]
+    assert trig.json()["is_personalised"] is False
+    assert trig.json()["recommended_safe_loan"] is None
 
     bt = client.get("/ai/backtest")
     assert bt.status_code == 200

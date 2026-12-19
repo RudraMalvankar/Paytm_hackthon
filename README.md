@@ -37,7 +37,7 @@ flowchart LR
    - Generates the full daily schedule (`30`/`45`/`60` rows) based on projected daily QR inflow, with the final day settling any remainder. If actual daily sales fall short, the unpaid balance carries over or extends tenure.
 3. **IRR-Based APR (`RBI/2024-25/18` KFS Convention)**:
    - Solves for daily internal rate of return $r_{\text{daily}}$ where:
-     $$\text{Sanctioned Amount} - \text{Processing Fee} = \sum_{t=1}^{n} \frac{\text{Repayment}_t}{(1 + r_{\text{daily}})^t}$$
+     $$\text{Sanctioned Amount} = \sum_{t=1}^{n} \frac{\text{Repayment}_t}{(1 + r_{\text{daily}})^t}$$
    - Reports both **Effective Annualized APR**: $((1 + r_{\text{daily}})^{365} - 1) \times 100$ and **Nominal Annualized APR**: $r_{\text{daily}} \times 365 \times 100$.
 4. **Cooling-Off & Escrow**:
    - Cooling-off / look-up period applies per the Regulated Entity's Board policy (borrower may exit by paying principal + proportionate APR + disclosed upfront fee, with zero prepayment penalty). Simulated supplier payouts are held in UPI escrow until the look-up window closes.
@@ -102,3 +102,5 @@ cd frontend; npm run build
 
 ## License
 [MIT](LICENSE)
+
+The illustrative fee is financed and included exactly once in repayments. Gross principal is the time-zero proceeds used for IRR. Final terms require merchant acceptance before simulated payout. See docs/IMPLEMENTATION_REPORT.md for implementation status.

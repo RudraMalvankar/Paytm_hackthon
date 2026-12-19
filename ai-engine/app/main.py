@@ -2,6 +2,9 @@ import os
 import uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
+from starlette.responses import JSONResponse
+
+
 from fastapi.middleware.cors import CORSMiddleware
 
 # Auto-load root .env for local runs (skipped when pytest sets STOCKBRIDGE_DB_PATH)
@@ -24,6 +27,7 @@ from .models import (
     OptimizeOrderRequest,
     OptimizeOrderResponse,
 )
+from .services.snapshots import save_snapshot
 from .services.anomaly import detect_anomalies
 from .services.backtest import run_synthetic_backtest
 from .services.cashflow import analyze_cashflow, compute_affordability
@@ -47,10 +51,43 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=os.environ.get("ALLOWED_ORIGINS", "http://localhost:5173").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.exception_handler(ValueError)
+async def invalid_input(request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=422)
+
+
+@app.middleware("http")
+async def internal_access(request, call_next):
+    if request.url.path == "/health":
+        return await call_next(request)
+    token = os.environ.get("INTERNAL_API_TOKEN", "local-demo-internal-token")
+    if os.environ.get("APP_ENV") == "production" and token == "local-demo-internal-token":
+        return JSONResponse({"detail": "Internal service authentication is not configured"}, status_code=503)
+    if request.headers.get("x-internal-token") != token:
+        return JSONResponse({"detail": "Internal authentication required"}, status_code=401)
+    role = request.headers.get("x-actor-role")
+    actor = request.headers.get("x-actor-id")
+    if role not in ("merchant", "lender", "admin") or not actor:
+        return JSONResponse({"detail": "Verified actor required"}, status_code=401)
+    path = request.url.path
+    if role == "lender" and request.method == "POST" and not (path.endswith("/decide") or path.endswith("/simulate-pay") or path == "/ai/lender-reasoning"):
+        return JSONResponse({"detail": "Merchant action required"}, status_code=403)
+    if role == "merchant":
+        import re
+        match = re.search(r"/(?:merchants|cashflow|affordability|triggers)/([^/]+)", path)
+        body = await request.json() if request.method == "POST" and request.headers.get("content-type", "").startswith("application/json") else {}
+        targets = [body.get("merchant_id"), match.group(1) if match else None]
+        if any(target and target != actor for target in targets):
+            return JSONResponse({"detail": "Merchant ownership mismatch"}, status_code=403)
+        if path.startswith(("/db/payouts", "/db/repayments", "/db/audit-logs")) or path == "/db/applications" and request.method == "GET" or path.endswith("/decide"):
+            return JSONResponse({"detail": "Lender role required"}, status_code=403)
+    return await call_next(request)
+
 
 app.include_router(db_router)
 
@@ -199,19 +236,20 @@ def api_affordability(merchant_id: str) -> AffordabilityResult:
 
 @app.post("/ai/optimize-order", response_model=OptimizeOrderResponse)
 def api_optimize_order(req: OptimizeOrderRequest) -> OptimizeOrderResponse:
-    safe_limit = req.safe_loan_limit
-    if safe_limit is None:
-        try:
-            aff = compute_affordability(req.merchant_id)
-            safe_limit = aff.recommended_safe_loan
-        except ValueError as exc:
-            raise HTTPException(status_code=404, detail=str(exc))
+    try:
+        aff = compute_affordability(req.merchant_id)
+        safe_limit = aff.recommended_safe_loan
+        if req.safe_loan_limit is not None:
+            safe_limit = min(safe_limit, req.safe_loan_limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
-    return optimize_order(
-        items=req.items,
-        own_funds=req.own_funds,
-        safe_loan_limit=safe_limit,
-    )
+    try:
+        result = optimize_order(items=req.items, own_funds=req.own_funds, safe_loan_limit=safe_limit)
+        result.snapshot_id = save_snapshot(req, result)
+        return result
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @app.post("/ai/explain-offer")

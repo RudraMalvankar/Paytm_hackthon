@@ -46,7 +46,7 @@ def run_synthetic_backtest(seed: int = 42, n_merchants: int = 200) -> Dict[str, 
 
         # Shock scenario: 25% of merchants experience a -20% inflow shock during tenure
         inflow_shock = 0.80 if rng.random() < 0.25 else 1.0
-        shocked_surplus = net_surplus * inflow_shock
+        shocked_surplus = max(0.0, retention * inflow_shock - obligations)
 
         # 1. Naive full-invoice lender (approves if raw monthly inflow > requested_loan * 1.5)
         if avg_daily * 30.0 > requested_loan * 1.5 and requested_loan > 0:
@@ -55,9 +55,9 @@ def run_synthetic_backtest(seed: int = 42, n_merchants: int = 200) -> Dict[str, 
                 sanctioned_amount=requested_loan,
                 avg_daily_inflow=avg_daily,
                 net_monthly_surplus=net_surplus,
-                tenure_days=30,
+                tenure_days=60,
             )
-            if naive_kfs["total_repayable"] > shocked_surplus * 1.0:
+            if naive_kfs["total_repayable"] > shocked_surplus * 2.0:
                 naive_defaults += 1
 
         # 2. StockBridge AI (surplus-capped tenure & limit + constrained order optimiser)
@@ -74,8 +74,8 @@ def run_synthetic_backtest(seed: int = 42, n_merchants: int = 200) -> Dict[str, 
                     tenure_days=tenure_days,
                 )
                 aprs.append(sb_kfs["apr_effective_pct"])
-                shocked_capacity = shocked_surplus * (tenure_days / 30.0)
-                if sb_kfs["total_repayable"] > shocked_capacity * 1.20:
+                shocked_capacity = shocked_surplus * 2.0
+                if sb_kfs["total_repayable"] > shocked_capacity:
                     sb_defaults += 1
 
     avg_reduction_pct = round((total_saved / total_requested) * 100.0, 1) if total_requested > 0 else 0.0
@@ -89,17 +89,25 @@ def run_synthetic_backtest(seed: int = 42, n_merchants: int = 200) -> Dict[str, 
         "is_simulation": True,
         "label": "Synthetic Simulation (Not Live Evidence)",
         "seed": seed,
+        "observation_horizon_days": 60,
+        "timing_limitation": "Aggregate shortfall measure does not model interim delinquency. Baseline tenure is 60 days; StockBridge uses 30, 45 or 60 days.",
         "merchants_simulated": n_merchants,
         "assumptions": {
             "surplus_repayment_cap": "80% of net surplus over tenure",
             "shock_scenario": "25% of merchants experience a -20% daily QR inflow shock",
-            "default_definition": "Total repayable exceeds 120% of shocked net surplus over tenure (>20% shortfall)",
+            "default_definition": "Total repayable exceeds shocked surplus over a common 60-day observation horizon",
         },
         "naive_lending": {
+            "approved_count": naive_approved,
+            "shortfall_count": naive_defaults,
+            "declined_count": n_merchants - naive_approved,
             "approval_rate_pct": naive_approval_pct,
             "simulated_default_rate_pct": naive_default_pct,
         },
         "stockbridge_lending": {
+            "approved_count": sb_approved,
+            "shortfall_count": sb_defaults,
+            "declined_count": n_merchants - sb_approved,
             "approval_rate_pct": sb_approval_pct,
             "simulated_default_rate_pct": sb_default_pct,
             "avg_borrowing_reduction_pct": avg_reduction_pct,

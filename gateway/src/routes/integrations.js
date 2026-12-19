@@ -121,12 +121,14 @@ router.get("/pilot/metrics", async (_req, res) => {
     res.json({
       pilot_window_days: 60,
       target_merchants: 200,
+      is_simulation: true,
       live_applications_count: apps.length,
+      label: "Local demo applications",
       total_borrowing_saved_inr: totalSaved,
       avg_borrowing_reduction_pct: borrowingReductionPct,
       targets: [
         { metric: "Suitable Financing Completion", target: "+10 pts", status: "TARGET" },
-        { metric: "Unnecessary Borrowing Reduction", target: "-15%", current_session: `-${borrowingReductionPct}%`, status: "SESSION_ACTUAL" },
+        { metric: "Unnecessary Borrowing Reduction", target: "-15%", current_session: `-${borrowingReductionPct}%`, status: "DEMO_SESSION" },
         { metric: "Processing Time", target: "-30%", status: "TARGET" },
         { metric: "Merchant Satisfaction", target: "80%+", status: "TARGET" },
       ],

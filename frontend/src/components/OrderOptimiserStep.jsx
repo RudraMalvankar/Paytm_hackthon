@@ -102,6 +102,7 @@ export default function OrderOptimiserStep({
     setError("");
     try {
       const res = await api.confirmApplication({
+        snapshot_id: optimisation.snapshot_id,
         merchant_id: merchant.id,
         supplier_id: extraction.supplier_id,
         invoice_number: extraction.invoice_number,

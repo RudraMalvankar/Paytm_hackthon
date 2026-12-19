@@ -50,3 +50,14 @@ test("Gateway health, JWT authentication, and RBAC enforcement", async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+
+test("Merchant identity binds both path and body", async () => {
+  const { requireOwnership } = await import("../src/middleware/auth.js");
+  const req = { actor: { authenticated: true, role: "merchant", actorId: "M-A" },
+    path: "/api/workflow/merchants/M-B/qr-upload", body: { merchant_id: "M-A" } };
+  let status;
+  const res = { status(code) { status = code; return this; }, json() {} };
+  requireOwnership(req, res, () => { throw new Error("Ownership mismatch accepted"); });
+  assert.equal(status, 403);
+});

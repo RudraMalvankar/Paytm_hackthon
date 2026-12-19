@@ -1,3 +1,4 @@
+import { actorContext } from "../context.js";
 import express from "express";
 import { requireRole } from "../middleware/auth.js";
 
@@ -5,6 +6,7 @@ const router = express.Router();
 const AI_ENGINE_URL = process.env.AI_ENGINE_URL || "http://localhost:8000";
 
 export async function proxyJson(path, options = {}, { timeoutMs = 15_000, retries = 1 } = {}) {
+  if (options.method && options.method !== "GET") retries = 0;
   let lastErr;
   const { headers: optHeaders, ...restOptions } = options;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -13,7 +15,10 @@ export async function proxyJson(path, options = {}, { timeoutMs = 15_000, retrie
     try {
       const resp = await fetch(`${AI_ENGINE_URL}${path}`, {
         ...restOptions,
-        headers: { "Content-Type": "application/json", ...(optHeaders || {}) },
+        headers: { "Content-Type": "application/json", ...(optHeaders || {}),
+          "X-Internal-Token": process.env.INTERNAL_API_TOKEN || "local-demo-internal-token",
+          "X-Actor-Role": actorContext.getStore()?.role || "",
+          "X-Actor-Id": actorContext.getStore()?.actorId || "" },
         signal: controller.signal,
       });
       clearTimeout(timer);
@@ -191,6 +196,15 @@ router.post("/confirm", requireRole("merchant", "admin"), async (req, res) => {
   } catch (err) {
     res.status(err.status || 503).json({ error: err.message });
   }
+});
+
+router.get("/applications/:id", requireRole("merchant"), async (req, res) => {
+  try { res.json(await proxyJson(`/db/applications/${encodeURIComponent(req.params.id)}`)); }
+  catch (err) { res.status(err.status || 503).json({ error: err.message }); }
+});
+router.post("/applications/:id/accept", requireRole("merchant"), async (req, res) => {
+  try { res.json(await proxyJson(`/db/applications/${encodeURIComponent(req.params.id)}/accept`, { method: "POST" })); }
+  catch (err) { res.status(err.status || 503).json({ error: err.message }); }
 });
 
 export default router;

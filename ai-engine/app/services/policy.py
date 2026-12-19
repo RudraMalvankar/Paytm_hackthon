@@ -1,0 +1,11 @@
+"""Versioned, illustrative assumptions for the local lending demonstration."""
+POLICY_VERSION = "demo-2026-12-v1"
+RETENTION_RATIO = 0.32
+MIN_HAIRCUT = 0.72
+MAX_HAIRCUT = 0.92
+MIN_OBSERVED_DAYS = 45
+PRODUCT_MINIMUM = 3000.0
+REPAYMENT_CAP_RATIO = 0.80
+TENURES = (30, 45, 60)
+ANNUAL_RATE_PCT = 18.0
+PROCESSING_FEE_PCT = 1.0

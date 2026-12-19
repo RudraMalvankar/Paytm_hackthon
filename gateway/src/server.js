@@ -1,7 +1,8 @@
+import { actorContext } from "./context.js";
 import express from "express";
 import cors from "cors";
 import { fileURLToPath } from "node:url";
-import { attachActor, DEMO_USERS, signJwt } from "./middleware/auth.js";
+import { attachActor, DEMO_USERS, signJwt, requireOwnership, validateProductionConfig } from "./middleware/auth.js";
 import workflowRoutes from "./routes/workflow.js";
 import integrationRoutes from "./routes/integrations.js";
 
@@ -27,6 +28,7 @@ function createRateLimiter({ windowMs = 60_000, max = 120 } = {}) {
 }
 
 export function createApp() {
+  validateProductionConfig();
   const app = express();
   const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
     .split(",")
@@ -56,16 +58,19 @@ export function createApp() {
   });
 
   app.post("/api/auth/login", (req, res) => {
+    if (process.env.NODE_ENV === "production") return res.status(403).json({ error: "Demo login is disabled in production" });
     const role = String(req.body?.role || "merchant").toLowerCase();
     const user = DEMO_USERS[role];
     if (!user) {
       return res.status(400).json({ error: "INVALID_ROLE", message: "Supported demo roles: merchant, lender, admin" });
     }
-    const actorId = req.body?.actorId ? String(req.body.actorId) : user.actorId;
+    const actorId = user.actorId;
     const token = signJwt({ role: user.role, actorId });
     res.json({ token, role: user.role, actorId, name: user.name });
   });
 
+  app.use("/api", requireOwnership);
+  app.use((req, res, next) => actorContext.run(req.actor, next));
   app.use("/api/workflow", workflowRoutes);
   app.use("/api", integrationRoutes);
 

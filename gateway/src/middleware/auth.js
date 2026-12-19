@@ -78,3 +78,19 @@ export function requireRole(...allowedRoles) {
     next();
   };
 }
+
+export function requireOwnership(req, res, next) {
+  if (!req.actor?.authenticated) return res.status(401).json({ error: "Authentication required" });
+  if (req.actor.role === "merchant") {
+    const match = req.path.match(/\/(?:merchants|affordability|triggers)\/([^/]+)/);
+    const merchantIds = [req.body?.merchant_id, match ? decodeURIComponent(match[1]) : null].filter(Boolean);
+    if (merchantIds.some(id => id !== req.actor.actorId)) return res.status(403).json({ error: "Merchant ownership mismatch" });
+  }
+  next();
+}
+
+export function validateProductionConfig() {
+  if (process.env.NODE_ENV === "production" && (!process.env.JWT_SECRET || JWT_SECRET.startsWith("dev-only-") || !process.env.INTERNAL_API_TOKEN || process.env.INTERNAL_API_TOKEN === "local-demo-internal-token")) {
+    throw new Error("Production requires configured JWT_SECRET and INTERNAL_API_TOKEN");
+  }
+}

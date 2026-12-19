@@ -14,6 +14,7 @@ import MerchantInputStep from "./components/MerchantInputStep";
 import ConsentAnalysisStep from "./components/ConsentAnalysisStep";
 import OrderOptimiserStep from "./components/OrderOptimiserStep";
 import LenderDashboard from "./components/LenderDashboard";
+import MerchantTerms from "./components/MerchantTerms";
 import PilotDashboard from "./components/PilotDashboard";
 
 const STEPS = [
@@ -194,12 +195,13 @@ export default function App() {
                   <CheckCircle2 className="w-9 h-9 text-emerald-600" />
                 </div>
                 <h2 className="text-2xl font-bold text-slate-900">
-                  Optimised Plan Submitted to Regulated Lender
+                  Optimised Plan Submitted to Simulated Lender
                 </h2>
                 <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
                   Application <span className="font-mono font-bold text-[#002970] bg-blue-50 px-2 py-0.5 rounded">{submittedApp.id}</span> has been
-                  routed to our Bank/NBFC partner for KYC verification, Key Fact Statement (KFS) issuance, and direct supplier settlement.
+                  submitted for simulated review. Final terms require your acceptance before a simulated payout.
                 </p>
+                <MerchantTerms applicationId={submittedApp.id} />
                 <div className="flex justify-center gap-3 pt-3">
                   <button
                     onClick={() => setActiveTab("lender")}

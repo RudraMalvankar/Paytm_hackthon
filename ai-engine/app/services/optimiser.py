@@ -15,6 +15,11 @@ def optimize_order(
     safe_loan_limit: float,
 ) -> OptimizeOrderResponse:
     """Constrained order optimiser: rebuilds order within (own_funds + safe_loan_limit) by priority & margin."""
+    if len({item.id for item in items}) != len(items):
+        raise ValueError("Duplicate invoice line IDs")
+    for item in items:
+        if abs(item.total - round(item.qty * item.unit_price, 2)) > 0.001:
+            raise ValueError("Invoice line total does not match quantity and unit price")
     original_total = round(sum(item.total for item in items), 2)
     requested_loan = round(max(0.0, original_total - own_funds), 2)
     max_budget = round(own_funds + safe_loan_limit, 2)
@@ -108,10 +113,12 @@ def optimize_order(
         f"Requested loan ₹{requested_loan:,.0f} exceeded your safe cash-flow limit of ₹{safe_loan_limit:,.0f}.",
         f"StockBridge AI rebuilt your order to ₹{optimised_total:,.0f} (₹{own_funds:,.0f} own funds + ₹{optimised_loan:,.0f} loan), saving ₹{savings_amount:,.0f} ({reduction_pct}% less borrowing).",
     ]
+    if any(i.priority == "essential" and i.optimised_qty < i.original_qty for i in optimised_items):
+        explanations.append("Available funds cannot cover all requested essential stock. Review the shortfall before proceeding.")
     if kept_names:
-        explanations.append(f"Protected 100% of high-priority stock: {', '.join(kept_names)}.")
+        explanations.append(f"Kept the full requested quantities for: {', '.join(kept_names)}.")
     if reduced_names:
-        explanations.append(f"Trimmed lower-priority quantities to fit budget: {', '.join(reduced_names)}.")
+        explanations.append(f"Reduced these quantities to fit the budget: {', '.join(reduced_names)}.")
     if deferred_names:
         explanations.append(f"Deferred to next restock cycle: {', '.join(deferred_names)}.")
 

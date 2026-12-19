@@ -49,8 +49,8 @@ export default function LenderDashboard() {
     api
       .getLenderReasoning({
         merchant_name: app.merchant_name,
-        avg_daily_inflow: 3250,
-        net_surplus: 15450,
+        avg_daily_inflow: app.avg_daily_inflow,
+        net_surplus: app.net_surplus,
         safe_loan_limit: app.safe_loan_limit,
         optimised_loan: app.optimised_loan,
         savings_amount: app.savings_amount,
@@ -71,7 +71,7 @@ export default function LenderDashboard() {
           decision,
           adjusted_loan: decision === "ADJUST" ? Number(adjustAmount) : undefined,
           tenure_days: tenureDays ? Number(tenureDays) : undefined,
-          lender_notes: notes || `Decision: ${decision} via FinBridge NBFC Policy Engine`,
+          lender_notes: notes || `Decision: ${decision} via simulated lender review`,
         },
         idemKey
       );

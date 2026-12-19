@@ -1,8 +1,9 @@
 from typing import List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class InvoiceItem(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     id: str
     name: str = Field(min_length=1, max_length=120)
     qty: int = Field(ge=1, le=10000)
@@ -75,17 +76,19 @@ class AffordabilityResult(BaseModel):
     recommended_safe_loan: float
     recommended_tenure_days: int = 45
     projected_daily_deduction_pct: float = 0.0
+    eligibility_status: str = "ELIGIBLE_FOR_REVIEW"
     risk_band: str
     reasons: List[str]
 
 
 class OptimizeOrderRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     merchant_id: str
     supplier_id: str = "SUP-001"
     invoice_number: str
-    own_funds: float = Field(ge=0)
+    own_funds: float = Field(ge=0, le=100000000)
     items: List[InvoiceItem] = Field(max_length=50)
-    safe_loan_limit: Optional[float] = None
+    safe_loan_limit: Optional[float] = Field(default=None, ge=0, le=100000000)
 
 
 class OptimisedItem(BaseModel):
@@ -102,6 +105,7 @@ class OptimisedItem(BaseModel):
 
 
 class OptimizeOrderResponse(BaseModel):
+    snapshot_id: Optional[str] = None
     original_total: float
     own_funds: float
     requested_loan: float

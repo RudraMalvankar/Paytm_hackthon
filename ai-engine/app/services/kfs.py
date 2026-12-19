@@ -1,29 +1,37 @@
+from math import floor, isfinite
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 
-SURPLUS_REPAYMENT_CAP_RATIO = 0.80  # Total repayable <= 80% of net surplus over tenure
-SUPPORTED_TENURES = (30, 45, 60)
+from .policy import (REPAYMENT_CAP_RATIO as SURPLUS_REPAYMENT_CAP_RATIO,
+                     TENURES as SUPPORTED_TENURES, PRODUCT_MINIMUM,
+                     ANNUAL_RATE_PCT, PROCESSING_FEE_PCT)
 
 
 def max_safe_loan_for_tenure(
     net_monthly_surplus: float,
     tenure_days: int,
-    annual_rate_pct: float = 18.0,
-    processing_fee_pct: float = 1.0,
+    annual_rate_pct: float = ANNUAL_RATE_PCT,
+    processing_fee_pct: float = PROCESSING_FEE_PCT,
 ) -> float:
     """Derive maximum safe principal so total repayable <= 80% of net surplus over tenure."""
-    if net_monthly_surplus <= 0 or tenure_days <= 0:
+    if not all(isfinite(v) for v in (net_monthly_surplus, annual_rate_pct, processing_fee_pct)):
+        raise ValueError("Financial inputs must be finite")
+    if annual_rate_pct < 0 or processing_fee_pct < 0:
+        raise ValueError("Pricing must be non-negative")
+    if tenure_days not in SUPPORTED_TENURES:
+        raise ValueError("Unsupported tenure")
+    if net_monthly_surplus <= 0:
         return 0.0
     max_repayable = net_monthly_surplus * (tenure_days / 30.0) * SURPLUS_REPAYMENT_CAP_RATIO
     cost_factor = 1.0 + (processing_fee_pct / 100.0) + (annual_rate_pct / 100.0) * (tenure_days / 365.0)
-    return round(max_repayable / cost_factor, 2)
+    return floor(max_repayable / cost_factor * 100) / 100
 
 
 def select_safe_tenure_and_limit(
     net_monthly_surplus: float,
-    annual_rate_pct: float = 18.0,
-    processing_fee_pct: float = 1.0,
+    annual_rate_pct: float = ANNUAL_RATE_PCT,
+    processing_fee_pct: float = PROCESSING_FEE_PCT,
     target_min_loan: float = 15000.0,
 ) -> Tuple[int, float]:
     """Select the shortest tenure (30/45/60d) whose 80%-surplus cap supports the merchant."""
@@ -32,8 +40,8 @@ def select_safe_tenure_and_limit(
         if cap >= target_min_loan:
             return tenure, float(int(cap // 1000) * 1000)
     cap_60 = max_safe_loan_for_tenure(net_monthly_surplus, 60, annual_rate_pct, processing_fee_pct)
-    rounded = float(max(3000, int(cap_60 // 1000) * 1000))
-    return 60, rounded
+    rounded = float(int(cap_60 // 1000) * 1000)
+    return 60, rounded if rounded >= PRODUCT_MINIMUM else 0.0
 
 
 def solve_daily_irr(principal: float, cashflows: List[float]) -> float:
@@ -57,8 +65,8 @@ def build_kfs_and_schedule(
     avg_daily_inflow: float,
     net_monthly_surplus: float,
     tenure_days: Optional[int] = None,
-    annual_rate_pct: float = 18.0,
-    processing_fee_pct: float = 1.0,
+    annual_rate_pct: float = ANNUAL_RATE_PCT,
+    processing_fee_pct: float = PROCESSING_FEE_PCT,
     start_date: Optional[datetime] = None,
     daily_inflow_series: Optional[List[float]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -122,7 +130,7 @@ def build_kfs_and_schedule(
     surplus_utilization_pct = round((total_repayable / surplus_over_tenure) * 100.0, 1) if surplus_over_tenure > 0 else 100.0
 
     kfs = {
-        "lender_name": "Paytm Partner NBFC (FinBridge Capital Ltd.)",
+        "lender_name": "Illustrative KFS — simulated lender",
         "sanctioned_amount": round(sanctioned_amount, 2),
         "tenure_days": tenure_days,
         "interest_rate_annual_pct": annual_rate_pct,
@@ -134,18 +142,14 @@ def build_kfs_and_schedule(
         "apr_pct": apr_effective_pct,
         "apr_effective_pct": apr_effective_pct,
         "apr_nominal_pct": apr_nominal_pct,
-        "apr_method": "RBI/2024-25/18 IRR on projected cash flows (compounded effective & nominal)",
+        "apr_method": "Illustrative IRR on gross principal with a financed fee",
         "surplus_utilization_pct": surplus_utilization_pct,
         "schedule_note": (
             "Projected sales-linked schedule based on historical daily QR inflow. "
             "Actual daily deductions vary with sales; final day settles any remainder. "
             "Shortfalls carry over and extend tenure."
         ),
-        "cooling_off_policy": (
-            "Cooling-off / look-up period applies as per Regulated Entity Board policy "
-            "(exit by repaying principal + proportionate APR + disclosed upfront fee, zero prepayment penalty). "
-            "Supplier payout is held in simulated UPI escrow during the look-up window."
-        ),
+        "cooling_off_policy": "Demo payout is released only after merchant acceptance. No regulatory cooling-off implementation is claimed.",
         "grievance_officer": "Nodal Grievance Officer — FinBridge Capital Ltd. (grievance@finbridge-demo.in)",
     }
 

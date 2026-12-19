@@ -3,7 +3,7 @@ import { AlertTriangle, Lock, TrendingUp, Loader2, Activity, Upload } from "luci
 import { api } from "../api";
 
 export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }) {
-  const [consented, setConsented] = useState(true);
+  const [consented, setConsented] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uploadingCsv, setUploadingCsv] = useState(false);
   const [csvNotice, setCsvNotice] = useState("");
@@ -56,6 +56,10 @@ export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }
         granted: true,
       });
       const data = await api.getAffordability(merchant.id);
+      if (data.affordability?.eligibility_status && data.affordability.eligibility_status !== "ELIGIBLE_FOR_REVIEW") {
+        setError(`Credit unavailable — ${data.affordability.eligibility_status.replaceAll("_", " ").toLowerCase()}.`);
+        return;
+      }
       onAnalyzed(data);
     } catch (err) {
       setError(err.message);

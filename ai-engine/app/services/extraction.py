@@ -65,7 +65,9 @@ def _infer_priority(name: str) -> Tuple[str, float]:
 def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None, supplier_id: str, language: str = "hi") -> Tuple[str, List[InvoiceItem], float, str]:
     """Extract structured invoice line items via LLM (with regex fallback) or preset."""
     if mode == "preset" or (not raw_text and preset_id):
-        key = preset_id if preset_id in PRESET_INVOICES else "ramesh_festival"
+        if preset_id not in PRESET_INVOICES:
+            raise ValueError("Unknown invoice preset")
+        key = preset_id
         preset = PRESET_INVOICES[key]
         return preset["invoice_number"], preset["items"], 0.98, "preset"
 
@@ -152,8 +154,6 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
         )
 
     if not items:
-        # Fallback to Ramesh's festival order if text had no parseable numbers
-        preset = PRESET_INVOICES["ramesh_festival"]
-        return preset["invoice_number"], preset["items"], 0.85, "preset_fallback"
+        raise ValueError("No readable invoice items. Enter quantities and prices manually.")
 
     return f"INV-{uuid.uuid4().hex[:6].upper()}", items, 0.94, "regex_fallback"
