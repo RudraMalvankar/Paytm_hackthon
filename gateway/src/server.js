@@ -1,17 +1,69 @@
 import express from "express";
 import cors from "cors";
-import { attachActor } from "./middleware/auth.js";
+import { fileURLToPath } from "node:url";
+import { attachActor, DEMO_USERS, signJwt } from "./middleware/auth.js";
 import workflowRoutes from "./routes/workflow.js";
 import integrationRoutes from "./routes/integrations.js";
 
+function createRateLimiter({ windowMs = 60_000, max = 120 } = {}) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip || "local";
+    const entry = hits.get(key);
+    if (!entry || now - entry.start > windowMs) {
+      hits.set(key, { start: now, count: 1 });
+      return next();
+    }
+    entry.count += 1;
+    if (entry.count > max) {
+      return res.status(429).json({
+        error: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests, please try again shortly.",
+      });
+    }
+    next();
+  };
+}
+
 export function createApp() {
   const app = express();
-  app.use(cors());
-  app.use(express.json({ limit: "5mb" }));
+  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin(origin, cb) {
+        if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+        return cb(new Error("Not allowed by CORS"));
+      },
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: "2mb" }));
+  app.use(
+    createRateLimiter({
+      windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000),
+      max: Number(process.env.RATE_LIMIT_MAX || 120),
+    })
+  );
   app.use(attachActor);
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok", service: "stockbridge-api-gateway" });
+  });
+
+  app.post("/api/auth/login", (req, res) => {
+    const role = String(req.body?.role || "merchant").toLowerCase();
+    const user = DEMO_USERS[role];
+    if (!user) {
+      return res.status(400).json({ error: "INVALID_ROLE", message: "Supported demo roles: merchant, lender, admin" });
+    }
+    const actorId = req.body?.actorId ? String(req.body.actorId) : user.actorId;
+    const token = signJwt({ role: user.role, actorId });
+    res.json({ token, role: user.role, actorId, name: user.name });
   });
 
   app.use("/api/workflow", workflowRoutes);
@@ -20,7 +72,8 @@ export function createApp() {
   return app;
 }
 
-if (process.env.NODE_ENV !== "test") {
+const isMain = process.argv[1] === fileURLToPath(import.meta.url);
+if (isMain && process.env.NODE_ENV !== "test") {
   const PORT = process.env.PORT || 4000;
   const app = createApp();
   app.listen(PORT, () => {

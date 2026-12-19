@@ -137,7 +137,7 @@ export default function App() {
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-medium">
                     <BadgeCheck className="w-3.5 h-3.5" />
-                    KYC {selectedMerchant.kyc_status} • {selectedMerchant.credit_score}
+                    KYC {selectedMerchant.kyc_status}
                   </span>
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 text-[#002970] border border-sky-200/80 font-semibold tabular-nums">
                     <Wallet className="w-3.5 h-3.5 text-[#00BAF2]" />
@@ -219,6 +219,7 @@ export default function App() {
               <>
                 {merchantStep === 0 && (
                   <MerchantInputStep
+                    merchantId={selectedMerchantId}
                     suppliers={suppliers}
                     onExtracted={(data) => {
                       setExtraction(data);

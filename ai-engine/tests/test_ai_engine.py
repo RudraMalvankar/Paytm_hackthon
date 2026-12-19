@@ -114,6 +114,7 @@ def test_end_to_end_application_and_lender_decision():
 
     dec_res = client.post(
         f"/db/applications/{app_id}/decide",
+        headers={"Idempotency-Key": "test-idem-key-1"},
         json={"decision": "APPROVE", "lender_notes": "Approved in E2E test"},
     )
     assert dec_res.status_code == 200
@@ -121,3 +122,113 @@ def test_end_to_end_application_and_lender_decision():
     assert dec["status"] == "DISBURSED"
     assert dec["kfs"]["sanctioned_amount"] == 18000.0
     assert dec["utr"].startswith("UTR")
+    assert dec["kfs"]["apr_effective_pct"] > 18.0
+    assert dec["kfs"]["apr_nominal_pct"] > 18.0
+
+    # Idempotency: repeating with same key returns exact same payout/UTR without 409
+    dec_retry = client.post(
+        f"/db/applications/{app_id}/decide",
+        headers={"Idempotency-Key": "test-idem-key-1"},
+        json={"decision": "APPROVE", "lender_notes": "Approved in E2E test"},
+    )
+    assert dec_retry.status_code == 200
+    assert dec_retry.json()["utr"] == dec["utr"]
+
+    # Full repayment schedule generated (all tenure_days rows, exact sum)
+    rep_res = client.get(f"/db/repayments?application_id={app_id}")
+    assert rep_res.status_code == 200
+    rep_rows = rep_res.json()
+    assert len(rep_rows) == dec["kfs"]["tenure_days"]
+    assert round(sum(r["amount_due"] for r in rep_rows), 2) == dec["kfs"]["total_repayable"]
+
+
+def test_optimiser_edge_cases():
+    from app.models import InvoiceItem
+    from app.services.optimiser import optimize_order
+
+    items = [
+        InvoiceItem(id="i1", name="Rice", qty=2, unit_price=1000, total=2000, priority="essential", margin_pct=12),
+        InvoiceItem(id="i2", name="Sweets", qty=3, unit_price=500, total=1500, priority="optional", margin_pct=20),
+    ]
+    # Zero budget -> all items deferred
+    zero = optimize_order(items=items, own_funds=0, safe_loan_limit=0)
+    assert zero.optimised_total == 0.0
+    assert all(it.action == "deferred" for it in zero.optimised_items)
+
+    # Single item fitting partial budget
+    single = optimize_order(items=[items[0]], own_funds=500, safe_loan_limit=500)
+    assert single.optimised_total == 1000.0
+    assert single.optimised_items[0].optimised_qty == 1
+    assert single.optimised_items[0].action == "reduced"
+
+
+def test_kfs_surplus_cap_and_apr_irr():
+    from app.services.kfs import build_kfs_and_schedule, max_safe_loan_for_tenure, solve_daily_irr
+
+    # Surplus cap check: total repayable <= 80% of net surplus over tenure
+    net_surplus = 15000.0
+    cap_30 = max_safe_loan_for_tenure(net_surplus, 30)
+    kfs_30, sched_30 = build_kfs_and_schedule(cap_30, avg_daily_inflow=3200.0, net_monthly_surplus=net_surplus, tenure_days=30)
+    assert len(sched_30) == 30
+    assert round(sum(r["amount_due"] for r in sched_30), 2) == kfs_30["total_repayable"]
+    assert kfs_30["total_repayable"] <= net_surplus * 0.80 + 1.0
+
+    # Recomputing with longer tenure changes interest & APR
+    kfs_60, sched_60 = build_kfs_and_schedule(cap_30, avg_daily_inflow=3200.0, net_monthly_surplus=net_surplus, tenure_days=60)
+    assert len(sched_60) == 60
+    assert kfs_60["total_interest"] > kfs_30["total_interest"]
+    assert kfs_60["apr_effective_pct"] != kfs_30["apr_effective_pct"]
+
+    # IRR check: PV of cashflows at solved daily rate equals principal
+    r_daily = solve_daily_irr(cap_30, [r["amount_due"] for r in sched_30])
+    pv = sum(r["amount_due"] / ((1.0 + r_daily) ** r["day"]) for r in sched_30)
+    assert abs(pv - cap_30) < 0.05
+
+
+def test_duplicate_invoice_and_merchant_id_passthrough():
+    # Sunita has seeded INV-GA-8841; Ramesh does not
+    res_sunita = client.post(
+        "/ai/extract-invoice",
+        json={"merchant_id": "M-SUNITA-002", "mode": "invoice", "invoice_number": "INV-GA-8841", "raw_text": "Rice | 2 | 1000", "supplier_id": "SUP-001"},
+    )
+    assert res_sunita.status_code == 200
+    assert any(a["code"] == "DUPLICATE_INVOICE" for a in res_sunita.json()["anomalies"])
+
+    res_ramesh = client.post(
+        "/ai/extract-invoice",
+        json={"merchant_id": "M-RAMESH-001", "mode": "invoice", "invoice_number": "INV-GA-8841", "raw_text": "Rice | 2 | 1000", "supplier_id": "SUP-001"},
+    )
+    assert res_ramesh.status_code == 200
+    assert not any(a["code"] == "DUPLICATE_INVOICE" for a in res_ramesh.json()["anomalies"])
+
+
+def test_devanagari_numeric_guard():
+    from app.services.llm_client import verify_numbers_grounded
+
+    allowed = {35000.0, 10000.0, 28000.0, 18000.0, 7000.0, 28.0, 45.0}
+    assert verify_numbers_grounded("आपकी १८,००० रुपये की सीमा और 7,000 रुपये की बचत है।", allowed) is True
+    assert verify_numbers_grounded("आपको 18 हज़ार का सुरक्षित ऋण मिलेगा।", allowed) is True
+    assert verify_numbers_grounded("आपको ₹99,000 का ऋण मिलेगा।", allowed) is False
+
+
+def test_pii_masking_consent_withdraw_trigger_and_backtest():
+    from db.database import log_audit
+
+    log_audit("merchant", "M-RAMESH-001", "TEST_PII", "merchant", "M-RAMESH-001", {"phone": "+91-98201-44510", "upi_vpa": "ramesh@paytm"})
+    logs = client.get("/db/audit-logs").json()
+    latest = logs[0]
+    assert "98201-44510" not in str(latest["details"])
+    assert "ramesh@paytm" not in str(latest["details"])
+
+    w_res = client.post("/db/consent/withdraw", json={"merchant_id": "M-RAMESH-001", "scope": "PAYTM_UPI_QR_HISTORY_60D"})
+    assert w_res.status_code == 200
+    assert w_res.json()["granted"] is False
+
+    trig = client.get("/ai/triggers/M-RAMESH-001")
+    assert trig.status_code == 200
+    assert "Diwali" in trig.json()["festival_name"]
+
+    bt = client.get("/ai/backtest")
+    assert bt.status_code == 200
+    assert bt.json()["is_simulation"] is True
+    assert bt.json()["merchants_simulated"] == 200

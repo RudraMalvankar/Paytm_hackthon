@@ -1,7 +1,7 @@
-import math
 from statistics import mean, stdev
 from db.database import get_connection
 from ..models import AffordabilityResult, CashFlowSummary
+from .kfs import SURPLUS_REPAYMENT_CAP_RATIO, select_safe_tenure_and_limit
 
 
 def analyze_cashflow(merchant_id: str) -> CashFlowSummary:
@@ -48,38 +48,34 @@ def analyze_cashflow(merchant_id: str) -> CashFlowSummary:
 
 
 def compute_affordability(merchant_id: str) -> AffordabilityResult:
-    """Apply conservative DSCR & credit policy rules to determine safe loan range."""
+    """Derive safe loan ceiling and tenure from the 80% net-surplus repayment cap."""
     cf = analyze_cashflow(merchant_id)
     conn = get_connection()
-    merchant = conn.execute("SELECT kyc_status, credit_score FROM merchants WHERE id = ?", (merchant_id,)).fetchone()
+    merchant = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (merchant_id,)).fetchone()
     conn.close()
 
     kyc_status = merchant["kyc_status"] if merchant else "VERIFIED"
-    credit_score = int(merchant["credit_score"]) if merchant else 700
 
-    # Safe loan = conservative surplus * multiplier, rounded to nearest ₹1,000
-    # For Ramesh: ~15,000 surplus * 1.2 = 18,000 safe loan limit
-    raw_safe = cf.net_monthly_surplus * 1.25
-    if credit_score < 680:
-        raw_safe *= 0.75
-        risk_band = "MODERATE_HIGH"
-    elif credit_score >= 730:
-        raw_safe *= 1.1
-        risk_band = "LOW"
-    else:
-        risk_band = "LOW_MODERATE"
+    # Primary signal: consented QR cash-flow surplus & volatility CV (not credit bureau score)
+    tenure_days, recommended = select_safe_tenure_and_limit(cf.net_monthly_surplus)
 
     if kyc_status != "VERIFIED":
-        raw_safe *= 0.7
+        recommended = float(max(3000, int((recommended * 0.7) // 1000) * 1000))
+        risk_band = "MODERATE_HIGH"
+    elif cf.volatility_cv > 0.25:
+        risk_band = "LOW_MODERATE"
+    else:
+        risk_band = "LOW"
 
-    recommended = float(max(5000, int(round(raw_safe / 1000.0) * 1000)))
-    safe_min = float(max(3000, int(round(recommended * 0.7 / 1000.0) * 1000)))
+    safe_min = float(max(3000, int((recommended * 0.7) // 1000) * 1000))
     safe_max = recommended
+    projected_total_repay = recommended * (1.0 + 0.01 + 0.18 * (tenure_days / 365.0))
+    projected_daily_pct = round((projected_total_repay / (max(cf.avg_daily_inflow, 1.0) * tenure_days)) * 100.0, 2)
 
     reasons = [
         f"Analyzed {cf.days_analyzed} days of consented Paytm UPI QR inflows (avg ₹{cf.avg_daily_inflow:,.0f}/day, volatility CV {cf.volatility_cv:.2f}).",
-        f"Conservative monthly cash retention is ₹{cf.conservative_monthly_inflow:,.0f}; after ₹{cf.stated_obligations:,.0f} stated expenses/EMIs, net surplus is ₹{cf.net_monthly_surplus:,.0f}.",
-        f"Recommended safe borrowing ceiling is ₹{recommended:,.0f} (risk band: {risk_band}, KYC: {kyc_status}).",
+        f"Conservative monthly retention is ₹{cf.conservative_monthly_inflow:,.0f}; after ₹{cf.stated_obligations:,.0f} stated obligations, net surplus is ₹{cf.net_monthly_surplus:,.0f}/mo.",
+        f"Capping total repayment at ≤{int(SURPLUS_REPAYMENT_CAP_RATIO * 100)}% of net surplus over {tenure_days} days yields a safe ceiling of ₹{recommended:,.0f} (~{projected_daily_pct}% projected daily QR deduction, KYC: {kyc_status}).",
     ]
 
     return AffordabilityResult(
@@ -87,6 +83,8 @@ def compute_affordability(merchant_id: str) -> AffordabilityResult:
         safe_loan_min=safe_min,
         safe_loan_max=safe_max,
         recommended_safe_loan=recommended,
+        recommended_tenure_days=tenure_days,
+        projected_daily_deduction_pct=projected_daily_pct,
         risk_band=risk_band,
         reasons=reasons,
     )

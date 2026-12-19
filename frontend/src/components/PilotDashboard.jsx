@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
-import { Activity, BarChart3, ShieldAlert } from "lucide-react";
+import { Activity, BarChart3, FlaskConical, ShieldAlert } from "lucide-react";
 import { api } from "../api";
 
 export default function PilotDashboard() {
   const [pilot, setPilot] = useState(null);
+  const [backtest, setBacktest] = useState(null);
   const [logs, setLogs] = useState([]);
 
   useEffect(() => {
     api.getPilotMetrics().then(setPilot).catch(console.error);
+    api.getBacktest().then(setBacktest).catch(console.error);
     api.getAuditLogs().then(setLogs).catch(console.error);
   }, []);
 
@@ -19,15 +21,15 @@ export default function PilotDashboard() {
             <div>
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <BarChart3 className="w-5 h-5 text-[#00BAF2]" />
-                First Pilot Telemetry: {pilot.pilot_window_days} Days, {pilot.target_merchants} Merchants
+                Pilot Success Targets ({pilot.pilot_window_days} Days, {pilot.target_merchants} Merchants)
               </h2>
               <p className="text-xs text-slate-500">
-                Live comparison against pilot success targets & failure guardrails.
+                Pre-pilot target benchmarks and current session totals (not live field telemetry).
               </p>
             </div>
             <div className="flex gap-4 text-right">
               <div>
-                <span className="text-xs text-slate-500 block">Live Applications</span>
+                <span className="text-xs text-slate-500 block">Session Applications</span>
                 <strong className="text-xl text-[#002970]">{pilot.live_applications_count}</strong>
               </div>
               <div>
@@ -41,10 +43,10 @@ export default function PilotDashboard() {
             {pilot.targets.map((t) => (
               <div key={t.metric} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                 <p className="text-xs font-semibold text-slate-500">{t.metric}</p>
-                <p className="text-2xl font-bold text-[#002970]">{t.current}</p>
+                <p className="text-2xl font-bold text-[#002970]">{t.current_session || t.target}</p>
                 <div className="flex items-center justify-between text-xs pt-1">
                   <span className="text-slate-500">Target: {t.target}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                  <span className="px-2 py-0.5 rounded-full bg-sky-100 text-[#002970] font-bold text-[10px]">
                     {t.status}
                   </span>
                 </div>
@@ -54,11 +56,54 @@ export default function PilotDashboard() {
         </div>
       )}
 
-      {/* Immutable Audit Trail */}
+      {backtest && (
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <FlaskConical className="w-5 h-5 text-[#00BAF2]" />
+                {backtest.label} — {backtest.merchants_simulated} Merchants (Seed {backtest.seed})
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {backtest.assumptions.shock_scenario}. Default: {backtest.assumptions.default_definition}.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <p className="text-xs text-slate-500 font-semibold">Naive Approval / Default</p>
+              <p className="text-xl font-bold text-slate-800 mt-1">
+                {backtest.naive_lending.approval_rate_pct}% / {backtest.naive_lending.simulated_default_rate_pct}%
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <p className="text-xs text-emerald-800 font-semibold">StockBridge Approval / Default</p>
+              <p className="text-xl font-bold text-emerald-700 mt-1">
+                {backtest.stockbridge_lending.approval_rate_pct}% / {backtest.stockbridge_lending.simulated_default_rate_pct}%
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200">
+              <p className="text-xs text-[#002970] font-semibold">Avg Borrowing Reduction</p>
+              <p className="text-xl font-bold text-[#002970] mt-1">
+                {backtest.stockbridge_lending.avg_borrowing_reduction_pct}%
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <p className="text-xs text-slate-500 font-semibold">Avg Effective APR (IRR)</p>
+              <p className="text-xl font-bold text-slate-800 mt-1">
+                {backtest.stockbridge_lending.avg_effective_apr_pct}%
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Append-Only Audit Trail */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
         <h3 className="font-bold text-slate-900 flex items-center gap-2">
           <Activity className="w-5 h-5 text-[#002970]" />
-          Immutable Compliance & Consent Audit Trail
+          Append-Only Compliance &amp; Consent Audit Trail (PII Masked)
         </h3>
         {logs.length === 0 ? (
           <div className="flex items-center gap-2 text-xs text-slate-500 py-4">

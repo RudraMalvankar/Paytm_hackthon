@@ -10,9 +10,12 @@ from .models import (
     OptimizeOrderResponse,
 )
 from .services.anomaly import detect_anomalies
+from .services.backtest import run_synthetic_backtest
 from .services.cashflow import analyze_cashflow, compute_affordability
 from .services.extraction import extract_invoice_items
+from .services.llm_client import generate_grounded_explanation, generate_lender_reasoning
 from .services.optimiser import optimize_order
+from .services.triggers import get_merchant_trigger
 from .db_routes import router as db_router
 
 app = FastAPI(
@@ -48,6 +51,7 @@ def api_extract_invoice(req: ExtractionRequest) -> ExtractionResponse:
         raw_text=req.raw_text,
         preset_id=req.preset_id,
         supplier_id=req.supplier_id,
+        language=req.language,
     )
     if req.invoice_number:
         inv_num = req.invoice_number
@@ -59,7 +63,7 @@ def api_extract_invoice(req: ExtractionRequest) -> ExtractionResponse:
     supplier_name = sup["name"] if sup else "Unverified Supplier"
 
     anomalies = detect_anomalies(
-        merchant_id="M-RAMESH-001",
+        merchant_id=req.merchant_id,
         invoice_number=inv_num,
         supplier_id=req.supplier_id,
         items=items,
@@ -76,6 +80,14 @@ def api_extract_invoice(req: ExtractionRequest) -> ExtractionResponse:
         source_mode=req.mode,
         anomalies=anomalies,
     )
+
+
+@app.get("/ai/triggers/{merchant_id}")
+def api_triggers(merchant_id: str) -> dict:
+    try:
+        return get_merchant_trigger(merchant_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.get("/ai/cashflow/{merchant_id}", response_model=CashFlowSummary)
@@ -109,3 +121,37 @@ def api_optimize_order(req: OptimizeOrderRequest) -> OptimizeOrderResponse:
         own_funds=req.own_funds,
         safe_loan_limit=safe_limit,
     )
+
+
+@app.post("/ai/explain-offer")
+def api_explain_offer(payload: dict) -> dict:
+    text, source = generate_grounded_explanation(
+        language=payload.get("language", "hi"),
+        original_total=float(payload.get("original_total", 0)),
+        own_funds=float(payload.get("own_funds", 0)),
+        optimised_total=float(payload.get("optimised_total", 0)),
+        optimised_loan=float(payload.get("optimised_loan", 0)),
+        savings_amount=float(payload.get("savings_amount", 0)),
+        reduction_pct=float(payload.get("reduction_pct", 0)),
+        tenure_days=int(payload.get("tenure_days", 45)),
+    )
+    return {"language": payload.get("language", "hi"), "explanation": text, "source": source}
+
+
+@app.post("/ai/lender-reasoning")
+def api_lender_reasoning(payload: dict) -> dict:
+    summary, source = generate_lender_reasoning(
+        merchant_name=str(payload.get("merchant_name", "Merchant")),
+        avg_daily_inflow=float(payload.get("avg_daily_inflow", 0)),
+        net_surplus=float(payload.get("net_surplus", 0)),
+        safe_loan_limit=float(payload.get("safe_loan_limit", 0)),
+        optimised_loan=float(payload.get("optimised_loan", 0)),
+        savings_amount=float(payload.get("savings_amount", 0)),
+        anomaly_count=int(payload.get("anomaly_count", 0)),
+    )
+    return {"summary": summary, "source": source}
+
+
+@app.get("/ai/backtest")
+def api_backtest() -> dict:
+    return run_synthetic_backtest()

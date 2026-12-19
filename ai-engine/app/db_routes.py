@@ -1,10 +1,12 @@
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 from db import get_connection, log_audit
+from .services.cashflow import analyze_cashflow
+from .services.kfs import build_kfs_and_schedule
 
 router = APIRouter(prefix="/db", tags=["database"])
 
@@ -35,6 +37,7 @@ class ApplicationCreatePayload(BaseModel):
 class LenderDecisionPayload(BaseModel):
     decision: str  # APPROVE | ADJUST | REJECT
     adjusted_loan: Optional[float] = None
+    tenure_days: Optional[int] = None
     lender_notes: str = ""
     actor_id: str = "LENDER-FINBRIDGE-01"
 
@@ -91,6 +94,21 @@ def record_consent(payload: ConsentPayload) -> Dict[str, Any]:
     conn.close()
     log_audit("merchant", payload.merchant_id, "CONSENT_UPDATED", "consent", cid, payload.model_dump())
     return {"id": cid, "merchant_id": payload.merchant_id, "scope": payload.scope, "granted": payload.granted, "granted_at": now_iso}
+
+
+@router.post("/consent/withdraw")
+def withdraw_consent(payload: ConsentPayload) -> Dict[str, Any]:
+    conn = get_connection()
+    cid = f"CON-{uuid.uuid4().hex[:8].upper()}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn.execute(
+        "INSERT INTO consent_records (id, merchant_id, scope, granted, granted_at) VALUES (?, ?, ?, ?, ?)",
+        (cid, payload.merchant_id, payload.scope, 0, now_iso),
+    )
+    conn.commit()
+    conn.close()
+    log_audit("merchant", payload.merchant_id, "CONSENT_WITHDRAWN", "consent", cid, {"scope": payload.scope, "granted": False})
+    return {"id": cid, "merchant_id": payload.merchant_id, "scope": payload.scope, "granted": False, "withdrawn_at": now_iso}
 
 
 @router.post("/applications")
@@ -166,12 +184,29 @@ def list_applications() -> List[Dict[str, Any]]:
 
 
 @router.post("/applications/{app_id}/decide")
-def decide_application(app_id: str, payload: LenderDecisionPayload) -> Dict[str, Any]:
+def decide_application(
+    app_id: str,
+    payload: LenderDecisionPayload,
+    idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
+) -> Dict[str, Any]:
     conn = get_connection()
+    if idempotency_key:
+        existing_idem = conn.execute(
+            "SELECT response_json FROM idempotency_keys WHERE key = ? AND endpoint = ?",
+            (idempotency_key, f"/db/applications/{app_id}/decide"),
+        ).fetchone()
+        if existing_idem:
+            conn.close()
+            return json.loads(existing_idem["response_json"])
+
     app_row = conn.execute("SELECT * FROM credit_applications WHERE id = ?", (app_id,)).fetchone()
     if not app_row:
         conn.close()
         raise HTTPException(status_code=404, detail="Application not found")
+
+    if app_row["status"] in ("DISBURSED", "REJECTED"):
+        conn.close()
+        raise HTTPException(status_code=409, detail=f"Application {app_id} already finalized as {app_row['status']}.")
 
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
@@ -182,30 +217,34 @@ def decide_application(app_id: str, payload: LenderDecisionPayload) -> Dict[str,
             "UPDATE credit_applications SET status = ?, lender_notes = ?, updated_at = ? WHERE id = ?",
             ("REJECTED", payload.lender_notes or "Rejected by lender credit policy.", now_iso, app_id),
         )
+        res = {"id": app_id, "status": "REJECTED"}
+        if idempotency_key:
+            conn.execute(
+                "INSERT OR IGNORE INTO idempotency_keys (key, endpoint, response_json, created_at) VALUES (?, ?, ?, ?)",
+                (idempotency_key, f"/db/applications/{app_id}/decide", json.dumps(res), now_iso),
+            )
         conn.commit()
         conn.close()
         log_audit("lender", payload.actor_id, "LENDER_REJECTED", "credit_application", app_id, {"notes": payload.lender_notes})
-        return {"id": app_id, "status": "REJECTED"}
+        return res
 
     sanctioned = float(payload.adjusted_loan) if (decision == "ADJUST" and payload.adjusted_loan is not None) else float(app_row["optimised_loan"])
-    tenure_days = 30
-    annual_rate = 18.0
-    processing_fee = round(sanctioned * 0.01, 2)
-    total_interest = round(sanctioned * (annual_rate / 100.0) * (tenure_days / 365.0), 2)
-    total_repayable = round(sanctioned + total_interest + processing_fee, 2)
-    daily_deduction = round(total_repayable / tenure_days, 2)
 
-    kfs = {
-        "lender_name": "Paytm Partner NBFC (FinBridge Capital Ltd.)",
-        "sanctioned_amount": sanctioned,
-        "tenure_days": tenure_days,
-        "interest_rate_annual_pct": annual_rate,
-        "processing_fee": processing_fee,
-        "total_interest": total_interest,
-        "total_repayable": total_repayable,
-        "daily_qr_deduction": daily_deduction,
-        "apr_pct": 21.4,
-    }
+    cf = analyze_cashflow(app_row["merchant_id"])
+    qr_rows = conn.execute(
+        "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 30",
+        (app_row["merchant_id"],),
+    ).fetchall()
+    inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)] or [cf.avg_daily_inflow]
+
+    kfs, schedule = build_kfs_and_schedule(
+        sanctioned_amount=sanctioned,
+        avg_daily_inflow=cf.avg_daily_inflow,
+        net_monthly_surplus=cf.net_monthly_surplus,
+        tenure_days=payload.tenure_days,
+        start_date=now,
+        daily_inflow_series=inflow_series,
+    )
 
     conn.execute(
         "UPDATE credit_applications SET status = ?, optimised_loan = ?, kfs_json = ?, lender_notes = ?, updated_at = ? WHERE id = ?",
@@ -216,23 +255,28 @@ def decide_application(app_id: str, payload: LenderDecisionPayload) -> Dict[str,
     utr = f"UTR{now.strftime('%Y%m%d')}PTM{uuid.uuid4().hex[:5].upper()}"
     conn.execute(
         "INSERT INTO payouts (id, application_id, supplier_id, amount, utr_reference, status, disbursed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (payout_id, app_id, app_row["supplier_id"] or "SUP-001", sanctioned, utr, "SETTLED_TO_SUPPLIER", now_iso),
+        (payout_id, app_id, app_row["supplier_id"] or "SUP-001", sanctioned, utr, "HELD_IN_ESCROW_COOLING_OFF", now_iso),
     )
 
-    # Generate 10-day sample repayment schedule (representing 30-day cycle)
-    repay_rows = []
-    for day_idx in range(1, 11):
-        d = (now + timedelta(days=day_idx)).strftime("%Y-%m-%d")
-        repay_rows.append((app_id, d, daily_deduction, 0.0, "PAYTM_QR_AUTO_DEDUCT", "SCHEDULED"))
+    repay_rows = [
+        (app_id, row["due_date"], row["amount_due"], 0.0, row["channel"], row["status"])
+        for row in schedule
+    ]
     conn.executemany(
         "INSERT INTO repayments (application_id, due_date, amount_due, amount_paid, channel, status) VALUES (?, ?, ?, ?, ?, ?)",
         repay_rows,
     )
 
+    res = {"id": app_id, "status": "DISBURSED", "kfs": kfs, "payout_id": payout_id, "utr": utr}
+    if idempotency_key:
+        conn.execute(
+            "INSERT OR IGNORE INTO idempotency_keys (key, endpoint, response_json, created_at) VALUES (?, ?, ?, ?)",
+            (idempotency_key, f"/db/applications/{app_id}/decide", json.dumps(res), now_iso),
+        )
     conn.commit()
     conn.close()
     log_audit("lender", payload.actor_id, f"LENDER_{decision}", "credit_application", app_id, {"sanctioned": sanctioned, "payout_id": payout_id, "utr": utr})
-    return {"id": app_id, "status": "DISBURSED", "kfs": kfs, "payout_id": payout_id, "utr": utr}
+    return res
 
 
 @router.get("/payouts")

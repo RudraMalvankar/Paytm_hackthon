@@ -4,34 +4,60 @@ import { requireRole } from "../middleware/auth.js";
 const router = express.Router();
 const AI_ENGINE_URL = process.env.AI_ENGINE_URL || "http://localhost:8000";
 
-async function proxyJson(path, options = {}) {
-  const resp = await fetch(`${AI_ENGINE_URL}${path}`, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
-  });
-  const data = await resp.json();
-  if (!resp.ok) {
-    const err = new Error(data.detail || "AI Engine error");
-    err.status = resp.status;
-    throw err;
+export async function proxyJson(path, options = {}, { timeoutMs = 15_000, retries = 1 } = {}) {
+  let lastErr;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const resp = await fetch(`${AI_ENGINE_URL}${path}`, {
+        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+        signal: controller.signal,
+        ...options,
+      });
+      clearTimeout(timer);
+      const data = await resp.json();
+      if (!resp.ok) {
+        const err = new Error(data.detail || "AI Engine error");
+        err.status = resp.status;
+        throw err;
+      }
+      return data;
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+      if (err.status && err.status < 500) throw err;
+    }
   }
-  return data;
+  const out = new Error(lastErr?.name === "AbortError" ? "AI Engine request timed out" : "AI Engine unavailable");
+  out.status = 503;
+  throw out;
 }
 
-// Step 1 & 2: Merchant input + Extraction + Anomaly check
-router.post("/extract", requireRole("merchant", "admin"), async (req, res) => {
+router.get("/triggers/:merchantId", async (req, res) => {
   try {
-    const data = await proxyJson("/ai/extract-invoice", {
-      method: "POST",
-      body: JSON.stringify(req.body),
-    });
-    res.json(data);
+    res.json(await proxyJson(`/ai/triggers/${encodeURIComponent(req.params.merchantId)}`));
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.message });
   }
 });
 
-// Step 3: Consent management + QR cash-flow data analysis
+router.post("/extract", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const payload = {
+      ...req.body,
+      merchant_id: req.body?.merchant_id || req.actor.actorId || "M-RAMESH-001",
+    };
+    const data = await proxyJson("/ai/extract-invoice", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
 router.post("/consent", requireRole("merchant", "admin"), async (req, res) => {
   try {
     const data = await proxyJson("/db/consent", {
@@ -40,24 +66,34 @@ router.post("/consent", requireRole("merchant", "admin"), async (req, res) => {
     });
     res.json(data);
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.message });
   }
 });
 
-// Step 3 & 4: Cashflow & Affordability analysis
+router.post("/consent/withdraw", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const data = await proxyJson("/db/consent/withdraw", {
+      method: "POST",
+      body: JSON.stringify(req.body),
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
 router.get("/affordability/:merchantId", async (req, res) => {
   try {
     const [cashflow, affordability] = await Promise.all([
-      proxyJson(`/ai/cashflow/${req.params.merchantId}`),
-      proxyJson(`/ai/affordability/${req.params.merchantId}`),
+      proxyJson(`/ai/cashflow/${encodeURIComponent(req.params.merchantId)}`),
+      proxyJson(`/ai/affordability/${encodeURIComponent(req.params.merchantId)}`),
     ]);
     res.json({ cashflow, affordability });
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.message });
   }
 });
 
-// Step 5: Safe Order Optimisation
 router.post("/optimize", requireRole("merchant", "admin"), async (req, res) => {
   try {
     const data = await proxyJson("/ai/optimize-order", {
@@ -66,11 +102,22 @@ router.post("/optimize", requireRole("merchant", "admin"), async (req, res) => {
     });
     res.json(data);
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.message });
   }
 });
 
-// Step 6: Merchant confirms & submits to Lender
+router.post("/explain", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const data = await proxyJson("/ai/explain-offer", {
+      method: "POST",
+      body: JSON.stringify(req.body),
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
 router.post("/confirm", requireRole("merchant", "admin"), async (req, res) => {
   try {
     const data = await proxyJson("/db/applications", {
@@ -79,7 +126,7 @@ router.post("/confirm", requireRole("merchant", "admin"), async (req, res) => {
     });
     res.status(201).json(data);
   } catch (err) {
-    res.status(err.status || 502).json({ error: err.message });
+    res.status(err.status || 503).json({ error: err.message });
   }
 });
 

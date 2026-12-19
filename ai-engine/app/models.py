@@ -4,17 +4,18 @@ from pydantic import BaseModel, Field
 
 class InvoiceItem(BaseModel):
     id: str
-    name: str
-    qty: int = Field(ge=1)
-    unit_price: float = Field(ge=0)
+    name: str = Field(min_length=1, max_length=120)
+    qty: int = Field(ge=1, le=10000)
+    unit_price: float = Field(ge=0, le=500000)
     total: float = Field(ge=0)
     priority: str = Field(default="essential", pattern="^(essential|high_margin|festival|optional)$")
     margin_pct: float = Field(default=15.0, ge=0, le=100)
 
 
 class ExtractionRequest(BaseModel):
+    merchant_id: str = "M-RAMESH-001"
     mode: str = Field(default="invoice", pattern="^(invoice|voice|preset)$")
-    raw_text: Optional[str] = None
+    raw_text: Optional[str] = Field(default=None, max_length=8000)
     language: str = "hi"
     supplier_id: str = "SUP-001"
     invoice_number: Optional[str] = None
@@ -54,6 +55,8 @@ class AffordabilityResult(BaseModel):
     safe_loan_min: float
     safe_loan_max: float
     recommended_safe_loan: float
+    recommended_tenure_days: int = 45
+    projected_daily_deduction_pct: float = 0.0
     risk_band: str
     reasons: List[str]
 
@@ -63,7 +66,7 @@ class OptimizeOrderRequest(BaseModel):
     supplier_id: str = "SUP-001"
     invoice_number: str
     own_funds: float = Field(ge=0)
-    items: List[InvoiceItem]
+    items: List[InvoiceItem] = Field(max_length=50)
     safe_loan_limit: Optional[float] = None
 
 

@@ -14,8 +14,29 @@ export default function OrderOptimiserStep({
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [explainLang, setExplainLang] = useState(merchant.preferred_language === "mr" ? "mr" : "hi");
+  const [localExplain, setLocalExplain] = useState(null);
 
   const { cashflow, affordability } = affordabilityData;
+
+  const fetchExplanation = async (optRes, lang) => {
+    if (!optRes) return;
+    try {
+      const res = await api.explainOffer({
+        language: lang,
+        original_total: optRes.original_total,
+        own_funds: optRes.own_funds,
+        optimised_total: optRes.optimised_total,
+        optimised_loan: optRes.optimised_loan,
+        savings_amount: optRes.savings_amount,
+        reduction_pct: optRes.borrowing_reduction_pct,
+        tenure_days: affordability.recommended_tenure_days || 45,
+      });
+      setLocalExplain(res);
+    } catch {
+      setLocalExplain(null);
+    }
+  };
 
   const runOptimisation = async (currentItems) => {
     setLoading(true);
@@ -30,6 +51,7 @@ export default function OrderOptimiserStep({
         safe_loan_limit: affordability.recommended_safe_loan,
       });
       setOptimisation(res);
+      fetchExplanation(res, explainLang);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -260,6 +282,46 @@ export default function OrderOptimiserStep({
                       </li>
                     ))}
                   </ul>
+                </div>
+
+                {/* Grounded Hindi / Marathi Offer Explanation */}
+                <div className="rounded-xl bg-sky-50/70 border border-sky-200 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#002970]">
+                      Merchant Language Summary
+                    </span>
+                    <div className="flex gap-1">
+                      {[
+                        { id: "hi", label: "हिंदी" },
+                        { id: "mr", label: "मराठी" },
+                      ].map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => {
+                            setExplainLang(l.id);
+                            fetchExplanation(optimisation, l.id);
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                            explainLang === l.id ? "bg-[#002970] text-white" : "bg-white text-slate-600 border border-slate-200"
+                          }`}
+                        >
+                          {l.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-800 leading-relaxed">
+                    {localExplain?.explanation || "Loading localized summary..."}
+                  </p>
+                </div>
+
+                {/* RBI Digital Lending Compliance & Cooling-Off Disclosure */}
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
+                  <p className="font-bold text-slate-800">RBI KFS &amp; Compliance Notice</p>
+                  <p>• Final credit decision, KFS issuance &amp; APR rest with FinBridge Capital Ltd. (Regulated NBFC).</p>
+                  <p>• Cooling-off / look-up period applies per NBFC Board policy; simulated supplier payout is held in UPI escrow during look-up.</p>
+                  <p>• Grievance Officer: grievance@finbridge-demo.in</p>
                 </div>
               </div>
 

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { FileText, Mic, Sparkles, Upload, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { CalendarClock, FileText, Mic, Sparkles, Loader2 } from "lucide-react";
 import { api } from "../api";
 
 const VOICE_PRESETS = {
@@ -8,10 +8,11 @@ const VOICE_PRESETS = {
   ta: "10 bag rice 1200, 5 tin oil 2000, 12 biscuit packs 500, 7 festival dry fruit 1000",
 };
 
-export default function MerchantInputStep({ suppliers, onExtracted }) {
+export default function MerchantInputStep({ merchantId = "M-RAMESH-001", suppliers, onExtracted }) {
   const [mode, setMode] = useState("preset"); // preset | invoice | voice
   const [supplierId, setSupplierId] = useState("SUP-001");
   const [presetId, setPresetId] = useState("ramesh_festival");
+  const [trigger, setTrigger] = useState(null);
   const [rawText, setRawText] = useState(
     "Toor Dal & Basmati Rice | 10 | 1200\nFortune Sunflower Oil 15L | 5 | 2000\nBiscuits & Namkeen | 12 | 500\nFestival Dry Fruit Hampers | 7 | 1000"
   );
@@ -20,6 +21,10 @@ export default function MerchantInputStep({ suppliers, onExtracted }) {
   const [listening, setListening] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.getTrigger(merchantId).then(setTrigger).catch(() => setTrigger(null));
+  }, [merchantId]);
 
   const handleVoiceRecord = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -44,6 +49,7 @@ export default function MerchantInputStep({ suppliers, onExtracted }) {
     setError("");
     try {
       const payload = {
+        merchant_id: merchantId,
         mode,
         supplier_id: supplierId,
         preset_id: mode === "preset" ? presetId : undefined,
@@ -91,6 +97,39 @@ export default function MerchantInputStep({ suppliers, onExtracted }) {
           })}
         </div>
       </div>
+
+      {/* Right-Moment Seasonal / Festival Restock Trigger */}
+      {trigger && (
+        <div className="rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <CalendarClock className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-amber-800">{trigger.festival_name}</span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 text-amber-900">
+                  +{trigger.expected_demand_lift_pct}% Expected Demand
+                </span>
+              </div>
+              <p className="text-sm font-bold text-slate-900 mt-0.5">{trigger.headline}</p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {trigger.detail} Safe ceiling: <strong>₹{trigger.recommended_safe_loan.toLocaleString()}</strong> ({trigger.recommended_tenure_days}d).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("preset");
+              setPresetId(trigger.preset_id || "ramesh_festival");
+            }}
+            className="px-3.5 py-2 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition shrink-0"
+          >
+            Load Safe Restock Plan
+          </button>
+        </div>
+      )}
 
       {/* Verified Supplier */}
       <div>

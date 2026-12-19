@@ -2,6 +2,7 @@ import re
 import uuid
 from typing import List, Tuple
 from ..models import InvoiceItem
+from .llm_client import extract_items_with_llm
 
 
 PRESET_INVOICES = {
@@ -59,14 +60,20 @@ def _infer_priority(name: str) -> Tuple[str, float]:
     return "high_margin", 16.0
 
 
-def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None, supplier_id: str) -> Tuple[str, List[InvoiceItem], float]:
-    """Extract structured invoice line items from preset, OCR text, or regional voice transcript."""
+def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None, supplier_id: str, language: str = "hi") -> Tuple[str, List[InvoiceItem], float]:
+    """Extract structured invoice line items via LLM (with regex fallback) or preset."""
     if mode == "preset" or (not raw_text and preset_id):
         key = preset_id if preset_id in PRESET_INVOICES else "ramesh_festival"
         preset = PRESET_INVOICES[key]
         return preset["invoice_number"], preset["items"], 0.98
 
     text = (raw_text or "").strip()
+    if text:
+        llm_items = extract_items_with_llm(mode=mode, raw_text=text, language=language)
+        if llm_items:
+            prefix = "VOICE" if mode == "voice" else "INV"
+            return f"{prefix}-{uuid.uuid4().hex[:6].upper()}", llm_items, 0.95
+
     items: List[InvoiceItem] = []
 
     if mode == "voice":

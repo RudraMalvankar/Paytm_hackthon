@@ -8,7 +8,9 @@ export default function LenderDashboard() {
   const [repayments, setRepayments] = useState([]);
   const [selectedApp, setSelectedApp] = useState(null);
   const [adjustAmount, setAdjustAmount] = useState("");
+  const [tenureDays, setTenureDays] = useState("");
   const [notes, setNotes] = useState("");
+  const [reasoning, setReasoning] = useState("");
   const [loading, setLoading] = useState(true);
   const [acting, setActing] = useState(false);
 
@@ -39,19 +41,39 @@ export default function LenderDashboard() {
   const handleSelectApp = async (app) => {
     setSelectedApp(app);
     setAdjustAmount(String(app.optimised_loan));
+    setTenureDays(app.kfs?.tenure_days ? String(app.kfs.tenure_days) : "");
+    setReasoning("");
     const rep = await api.getRepayments(app.id);
     setRepayments(rep);
+    api
+      .getLenderReasoning({
+        merchant_name: app.merchant_name,
+        avg_daily_inflow: 3250,
+        net_surplus: 15450,
+        safe_loan_limit: app.safe_loan_limit,
+        optimised_loan: app.optimised_loan,
+        savings_amount: app.savings_amount,
+        anomaly_count: (app.anomalies || []).length,
+      })
+      .then((r) => setReasoning(r.summary))
+      .catch(() => {});
   };
 
   const handleDecision = async (decision) => {
     if (!selectedApp) return;
     setActing(true);
     try {
-      await api.decideApplication(selectedApp.id, {
-        decision,
-        adjusted_loan: decision === "ADJUST" ? Number(adjustAmount) : undefined,
-        lender_notes: notes || `Decision: ${decision} via FinBridge NBFC Policy Engine`,
-      });
+      const idemKey = `decide-${selectedApp.id}-${decision}-${tenureDays || "auto"}`;
+      await api.decideApplication(
+        selectedApp.id,
+        {
+          decision,
+          adjusted_loan: decision === "ADJUST" ? Number(adjustAmount) : undefined,
+          tenure_days: tenureDays ? Number(tenureDays) : undefined,
+          lender_notes: notes || `Decision: ${decision} via FinBridge NBFC Policy Engine`,
+        },
+        idemKey
+      );
       await loadData();
     } catch (err) {
       alert(err.message);
@@ -151,9 +173,6 @@ export default function LenderDashboard() {
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
                     KYC: {selectedApp.kyc_status}
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#002970]">
-                    Score: {selectedApp.credit_score}
-                  </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
                   Invoice {selectedApp.invoice_number} • Verified Supplier: {selectedApp.supplier_name} ({selectedApp.supplier_upi})
@@ -168,19 +187,28 @@ export default function LenderDashboard() {
               </div>
             </div>
 
-            {selectedApp.anomalies?.length > 0 && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-1">
-                {selectedApp.anomalies.map((a, i) => (
+            {/* Fraud & Anomaly Signals Card */}
+            <div className={`rounded-xl p-3.5 border space-y-1.5 ${selectedApp.anomalies?.length > 0 ? "bg-amber-50 border-amber-200" : "bg-emerald-50/50 border-emerald-200"}`}>
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                Fraud &amp; Anomaly Signals ({selectedApp.anomalies?.length || 0})
+              </p>
+              {selectedApp.anomalies?.length > 0 ? (
+                selectedApp.anomalies.map((a, i) => (
                   <div key={i} className="flex items-center gap-2 text-xs text-amber-800 font-medium">
                     <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>[{a.code}] {a.message}</span>
+                    <span>[{a.code} • {a.severity.toUpperCase()}] {a.message}</span>
                   </div>
-                ))}
-              </div>
-            )}
+                ))
+              ) : (
+                <p className="text-xs text-emerald-700 font-medium">
+                  No duplicate invoices, unverified suppliers, or SKU concentration anomalies detected.
+                </p>
+              )}
+            </div>
 
             <div className="bg-slate-50 rounded-xl p-4 space-y-1.5">
               <p className="text-xs font-bold uppercase text-slate-500">AI Underwriting Summary</p>
+              {reasoning && <p className="text-xs text-[#002970] font-semibold">{reasoning}</p>}
               {selectedApp.explanations.map((ex, i) => (
                 <p key={i} className="text-xs text-slate-700">• {ex}</p>
               ))}
@@ -190,7 +218,7 @@ export default function LenderDashboard() {
             {selectedApp.status === "PENDING_LENDER_REVIEW" && (
               <div className="border-t border-slate-200 pt-4 space-y-3">
                 <h4 className="text-sm font-bold text-slate-900">Step 7: Bank/NBFC Credit Decision</h4>
-                <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-3 gap-3">
                   <input
                     type="number"
                     placeholder="Adjust loan amount (₹)"
@@ -198,6 +226,16 @@ export default function LenderDashboard() {
                     onChange={(e) => setAdjustAmount(e.target.value)}
                     className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
+                  <select
+                    value={tenureDays}
+                    onChange={(e) => setTenureDays(e.target.value)}
+                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                  >
+                    <option value="">Auto Surplus-Safe Tenure</option>
+                    <option value="30">30 Days</option>
+                    <option value="45">45 Days</option>
+                    <option value="60">60 Days</option>
+                  </select>
                   <input
                     type="text"
                     placeholder="Lender policy notes (optional)"
@@ -256,10 +294,24 @@ export default function LenderDashboard() {
                     <strong>₹{selectedApp.kfs.total_repayable.toLocaleString()}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Daily QR Auto-Deduct</span>
-                    <strong className="text-[#002970]">₹{selectedApp.kfs.daily_qr_deduction}/day</strong>
+                    <span className="text-slate-500 block">Projected Sales-Linked</span>
+                    <strong className="text-[#002970]">
+                      {selectedApp.kfs.daily_qr_deduction_pct
+                        ? `${selectedApp.kfs.daily_qr_deduction_pct}% of daily QR (~₹${selectedApp.kfs.avg_daily_qr_deduction}/d)`
+                        : `₹${selectedApp.kfs.daily_qr_deduction}/day`}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Effective / Nominal APR</span>
+                    <strong className="text-[#002970]">
+                      {selectedApp.kfs.apr_effective_pct ?? selectedApp.kfs.apr_pct}% eff.
+                      {selectedApp.kfs.apr_nominal_pct ? ` / ${selectedApp.kfs.apr_nominal_pct}% nom.` : ""}
+                    </strong>
                   </div>
                 </div>
+                {selectedApp.kfs.cooling_off_policy && (
+                  <p className="text-[11px] text-slate-600 pt-1">{selectedApp.kfs.cooling_off_policy}</p>
+                )}
               </div>
             )}
           </div>
