@@ -62,6 +62,40 @@ router.post("/extract", requireRole("merchant", "admin"), async (req, res) => {
   }
 });
 
+router.post("/extract-image", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const payload = {
+      ...req.body,
+      merchant_id: req.body?.merchant_id || req.actor.actorId || "M-RAMESH-001",
+    };
+    const data = await proxyJson(
+      "/ai/extract-invoice-image",
+      { method: "POST", body: JSON.stringify(payload) },
+      { timeoutMs: 25_000, retries: 0 }
+    );
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
+router.post("/extract-audio", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const payload = {
+      ...req.body,
+      merchant_id: req.body?.merchant_id || req.actor.actorId || "M-RAMESH-001",
+    };
+    const data = await proxyJson(
+      "/ai/extract-invoice-audio",
+      { method: "POST", body: JSON.stringify(payload) },
+      { timeoutMs: 25_000, retries: 0 }
+    );
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
 router.post("/consent", requireRole("merchant", "admin"), async (req, res) => {
   try {
     const data = await proxyJson("/db/consent", {

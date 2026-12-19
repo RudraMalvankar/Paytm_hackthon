@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import os
@@ -20,15 +21,21 @@ HINDI_NUMBER_WORDS = {
 
 
 def _get_config() -> Dict[str, Any]:
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     kill_switch = os.environ.get("AI_KILL_SWITCH", "false").lower() == "true"
-    demo_mode = os.environ.get("AI_DEMO_MODE", "true" if not api_key else "false").lower() == "true"
+    has_any_key = bool(openai_key or anthropic_key)
+    demo_mode = os.environ.get("AI_DEMO_MODE", "false" if has_any_key else "true").lower() == "true"
     return {
-        "api_key": api_key,
+        "openai_key": openai_key,
+        "anthropic_key": anthropic_key,
         "kill_switch": kill_switch,
         "demo_mode": demo_mode,
-        "model_fast": os.environ.get("AI_MODEL_FAST", "claude-haiku-5-5"),
-        "model_strong": os.environ.get("AI_MODEL_STRONG", "claude-sonnet-5-5"),
+        "openai_fast": os.environ.get("OPENAI_MODEL_FAST", "gpt-4o-mini"),
+        "openai_strong": os.environ.get("OPENAI_MODEL_STRONG", "gpt-4o"),
+        "openai_stt": os.environ.get("OPENAI_STT_MODEL", "whisper-1"),
+        "anthropic_fast": os.environ.get("AI_MODEL_FAST", "claude-haiku-5-5"),
+        "anthropic_strong": os.environ.get("AI_MODEL_STRONG", "claude-sonnet-5-5"),
         "max_cache": int(os.environ.get("AI_MAX_CACHE_ENTRIES", "256")),
     }
 
@@ -50,14 +57,11 @@ def _cache_set(key: str, value: Any, max_entries: int) -> None:
 def normalize_indic_numbers(text: str) -> List[float]:
     """Extract numeric values from Hindi/Marathi/English text, normalizing Devanagari digits & scale words."""
     normalized = text.translate(DEVANAGARI_DIGITS)
-    # Replace Indian number words with digits
     for word, val in HINDI_NUMBER_WORDS.items():
         normalized = re.sub(rf"\b{re.escape(word)}\b", str(val), normalized)
 
-    # Remove commas inside numbers (e.g., 18,000 -> 18000)
     normalized = re.sub(r"(?<=\d),(?=\d)", "", normalized)
 
-    # Handle scale words: "<num> हज़ार" / "<num> हजार" -> num * 1000, "<num> लाख" -> num * 100000
     def _scale_match(m: re.Match, factor: float) -> str:
         return str(float(m.group(1)) * factor)
 
@@ -85,22 +89,61 @@ def verify_numbers_grounded(text: str, allowed_numbers: Set[float], tolerance: f
     return True
 
 
-def _call_anthropic(model: str, system_prompt: str, user_prompt: str, max_tokens: int = 600) -> Optional[str]:
+def _call_openai_chat(model: str, system_prompt: str, user_content: Any, max_tokens: int = 600) -> Optional[str]:
     cfg = _get_config()
-    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["api_key"]:
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["openai_key"]:
         return None
 
-    cache_key = hashlib.sha256(f"{model}|{system_prompt}|{user_prompt}".encode("utf-8")).hexdigest()
+    cache_key = hashlib.sha256(f"openai|{model}|{system_prompt}|{json.dumps(user_content, sort_keys=True)}".encode("utf-8")).hexdigest()
     cached = _cache_get(cache_key)
     if cached is not None:
         return cached
 
     try:
-        with httpx.Client(timeout=15.0) as client:
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {cfg['openai_key']}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": model,
+                    "max_tokens": max_tokens,
+                    "temperature": 0.1,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_content},
+                    ],
+                },
+            )
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+            text = data["choices"][0]["message"]["content"]
+            if text:
+                _cache_set(cache_key, text, cfg["max_cache"])
+            return text or None
+    except Exception:
+        return None
+
+
+def _call_anthropic(model: str, system_prompt: str, user_prompt: str, max_tokens: int = 600) -> Optional[str]:
+    cfg = _get_config()
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["anthropic_key"]:
+        return None
+
+    cache_key = hashlib.sha256(f"anthropic|{model}|{system_prompt}|{user_prompt}".encode("utf-8")).hexdigest()
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    try:
+        with httpx.Client(timeout=20.0) as client:
             resp = client.post(
                 "https://api.anthropic.com/v1/messages",
                 headers={
-                    "x-api-key": cfg["api_key"],
+                    "x-api-key": cfg["anthropic_key"],
                     "anthropic-version": "2023-06-01",
                     "content-type": "application/json",
                 },
@@ -122,19 +165,23 @@ def _call_anthropic(model: str, system_prompt: str, user_prompt: str, max_tokens
         return None
 
 
-def extract_items_with_llm(mode: str, raw_text: str, language: str = "hi") -> Optional[List[InvoiceItem]]:
-    """Use fast Claude model to extract structured line items; always recompute totals in code."""
+def _call_llm_text(system_prompt: str, user_prompt: str, strong: bool = False, max_tokens: int = 600) -> Tuple[Optional[str], str]:
+    """Call OpenAI (if configured) or Anthropic, returning (text, provider_label)."""
     cfg = _get_config()
-    system_prompt = (
-        "You extract wholesale kirana/MSME order items into strict JSON. "
-        "Return ONLY a JSON array of objects with keys: name (string), qty (int >= 1), "
-        "unit_price (number >= 0), priority (one of: essential, high_margin, festival, optional), margin_pct (number 0-100)."
-    )
-    user_prompt = f"Mode: {mode}\nLanguage: {language}\nInput:\n{raw_text[:4000]}"
-    raw_out = _call_anthropic(cfg["model_fast"], system_prompt, user_prompt, max_tokens=800)
-    if not raw_out:
-        return None
+    if cfg["openai_key"] and not cfg["kill_switch"] and not cfg["demo_mode"]:
+        model = cfg["openai_strong"] if strong else cfg["openai_fast"]
+        res = _call_openai_chat(model, system_prompt, user_prompt, max_tokens=max_tokens)
+        if res:
+            return res, f"openai:{model}"
+    if cfg["anthropic_key"] and not cfg["kill_switch"] and not cfg["demo_mode"]:
+        model = cfg["anthropic_strong"] if strong else cfg["anthropic_fast"]
+        res = _call_anthropic(model, system_prompt, user_prompt, max_tokens=max_tokens)
+        if res:
+            return res, f"anthropic:{model}"
+    return None, "deterministic_fallback"
 
+
+def _parse_and_validate_items(raw_out: str, id_prefix: str = "llm") -> Optional[List[InvoiceItem]]:
     try:
         match = re.search(r"\[.*\]", raw_out, re.DOTALL)
         if not match:
@@ -152,11 +199,10 @@ def extract_items_with_llm(mode: str, raw_text: str, language: str = "hi") -> Op
                 prio = "high_margin"
             margin = max(0.0, min(100.0, float(row.get("margin_pct", 16.0))))
             name = str(row.get("name", f"Item {idx}")).strip()[:120] or f"Item {idx}"
-            # Recompute total deterministically in code — never trust LLM arithmetic
             total = round(qty * unit_price, 2)
             items.append(
                 InvoiceItem(
-                    id=f"llm-{idx}",
+                    id=f"{id_prefix}-{idx}",
                     name=name,
                     qty=qty,
                     unit_price=unit_price,
@@ -166,6 +212,69 @@ def extract_items_with_llm(mode: str, raw_text: str, language: str = "hi") -> Op
                 )
             )
         return items or None
+    except Exception:
+        return None
+
+
+def extract_items_with_llm(mode: str, raw_text: str, language: str = "hi") -> Tuple[Optional[List[InvoiceItem]], str]:
+    """Use LLM to extract structured line items; always recompute totals in code."""
+    system_prompt = (
+        "You extract wholesale kirana/MSME order items into strict JSON. "
+        "Return ONLY a JSON array of objects with keys: name (string), qty (int >= 1), "
+        "unit_price (number >= 0), priority (one of: essential, high_margin, festival, optional), margin_pct (number 0-100)."
+    )
+    user_prompt = f"Mode: {mode}\nLanguage: {language}\nInput:\n{raw_text[:4000]}"
+    raw_out, provider = _call_llm_text(system_prompt, user_prompt, strong=False, max_tokens=800)
+    if not raw_out:
+        return None, provider
+    items = _parse_and_validate_items(raw_out, id_prefix="llm")
+    return items, provider
+
+
+def extract_items_from_image(image_base64: str, mime_type: str = "image/jpeg", language: str = "hi") -> Tuple[Optional[List[InvoiceItem]], str]:
+    """Use OpenAI Vision (gpt-4o-mini) to read a supplier invoice photo into structured line items."""
+    cfg = _get_config()
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["openai_key"]:
+        return None, "vision_unavailable"
+
+    clean_b64 = image_base64.split(",", 1)[-1].strip()
+    system_prompt = (
+        "You are an OCR & invoice extraction engine for Indian kirana wholesale bills. "
+        "Read the invoice image and return ONLY a JSON array of line items with keys: "
+        "name (string), qty (int >= 1), unit_price (number >= 0), "
+        "priority (one of: essential, high_margin, festival, optional), margin_pct (number 0-100)."
+    )
+    user_content = [
+        {"type": "text", "text": f"Extract all line items from this supplier invoice (language hint: {language})."},
+        {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{clean_b64}"}},
+    ]
+    raw_out = _call_openai_chat(cfg["openai_fast"], system_prompt, user_content, max_tokens=900)
+    if not raw_out:
+        return None, "vision_error"
+    items = _parse_and_validate_items(raw_out, id_prefix="vision")
+    return items, f"openai_vision:{cfg['openai_fast']}"
+
+
+def transcribe_audio_openai(audio_base64: str, mime_type: str = "audio/webm", language: str = "hi") -> Optional[str]:
+    """Transcribe regional voice order audio via OpenAI Whisper API."""
+    cfg = _get_config()
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["openai_key"]:
+        return None
+
+    clean_b64 = audio_base64.split(",", 1)[-1].strip()
+    try:
+        audio_bytes = base64.b64decode(clean_b64)
+        ext = "webm" if "webm" in mime_type else "wav" if "wav" in mime_type else "mp3"
+        with httpx.Client(timeout=25.0) as client:
+            resp = client.post(
+                "https://api.openai.com/v1/audio/transcriptions",
+                headers={"Authorization": f"Bearer {cfg['openai_key']}"},
+                data={"model": cfg["openai_stt"], "language": language[:2]},
+                files={"file": (f"voice.{ext}", audio_bytes, mime_type)},
+            )
+            if resp.status_code != 200:
+                return None
+            return resp.json().get("text") or None
     except Exception:
         return None
 
@@ -203,7 +312,6 @@ def generate_grounded_explanation(
             f"₹{own_funds:,.0f} आपकी अपनी पूंजी और ₹{optimised_loan:,.0f} सुरक्षित ऋण ({tenure_days} दिन) से आपने ₹{savings_amount:,.0f} ({reduction_pct}% कम उधार) बचाए हैं।"
         )
 
-    cfg = _get_config()
     lang_name = "Marathi" if lang == "mr" else "Hindi"
     system_prompt = (
         f"Write a 2-sentence clear, friendly {lang_name} explanation for a kirana merchant. "
@@ -215,9 +323,9 @@ def generate_grounded_explanation(
         f"Debt saved: {savings_amount:.0f}, Reduction pct: {reduction_pct:.1f}, Tenure days: {tenure_days}"
     )
 
-    llm_text = _call_anthropic(cfg["model_strong"], system_prompt, user_prompt, max_tokens=250)
+    llm_text, provider = _call_llm_text(system_prompt, user_prompt, strong=True, max_tokens=250)
     if llm_text and verify_numbers_grounded(llm_text, allowed):
-        return llm_text.strip(), "llm"
+        return llm_text.strip(), provider
     return fallback, "deterministic_template"
 
 
@@ -244,13 +352,12 @@ def generate_lender_reasoning(
         round(savings_amount, 2),
         float(anomaly_count),
     }
-    cfg = _get_config()
     system_prompt = "Write a 2-sentence concise NBFC credit underwriting summary using ONLY the provided numbers."
     user_prompt = (
         f"Merchant: {merchant_name}, Avg daily QR: {avg_daily_inflow:.0f}, Net monthly surplus: {net_surplus:.0f}, "
         f"Safe limit: {safe_loan_limit:.0f}, Optimised loan: {optimised_loan:.0f}, Saved: {savings_amount:.0f}, Anomalies: {anomaly_count}"
     )
-    llm_text = _call_anthropic(cfg["model_strong"], system_prompt, user_prompt, max_tokens=200)
+    llm_text, provider = _call_llm_text(system_prompt, user_prompt, strong=True, max_tokens=200)
     if llm_text and verify_numbers_grounded(llm_text, allowed):
-        return llm_text.strip(), "llm"
+        return llm_text.strip(), provider
     return fallback, "deterministic_template"

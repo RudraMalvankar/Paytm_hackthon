@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { CalendarClock, FileText, Mic, Sparkles, Upload, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CalendarClock, Camera, FileText, Mic, Sparkles, Square, Upload, Loader2 } from "lucide-react";
 import { api } from "../api";
 
 const VOICE_PRESETS = {
@@ -37,7 +37,89 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
     };
   }, [merchantId]);
 
-  const handleVoiceRecord = () => {
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+
+  const handleImageUpload = async (file) => {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Image must be under 5 MB.");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const data = await api.extractInvoiceImage({
+        merchant_id: merchantId,
+        supplier_id: supplierId,
+        language,
+        image_base64: base64,
+        mime_type: file.type || "image/jpeg",
+      });
+      onExtracted(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVoiceRecord = async () => {
+    if (listening && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setListening(false);
+      return;
+    }
+
+    if (navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined") {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const recorder = new MediaRecorder(stream);
+        audioChunksRef.current = [];
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunksRef.current.push(e.data);
+        };
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+          setLoading(true);
+          setError("");
+          try {
+            const base64 = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            });
+            const data = await api.extractInvoiceAudio({
+              merchant_id: merchantId,
+              supplier_id: supplierId,
+              language,
+              audio_base64: base64,
+              mime_type: blob.type || "audio/webm",
+            });
+            onExtracted(data);
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setLoading(false);
+          }
+        };
+        mediaRecorderRef.current = recorder;
+        recorder.start();
+        setListening(true);
+        return;
+      } catch {
+        // Fallback to Web Speech API or preset below
+      }
+    }
+
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       setVoiceText(VOICE_PRESETS[language] || VOICE_PRESETS.hi);
@@ -196,24 +278,36 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
 
       {mode === "invoice" && (
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-              Invoice Line Items (Item | Qty | Unit Price)
+              Invoice Line Items (Item | Qty | Unit Price) or Bill Photo
             </label>
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#002970] cursor-pointer hover:underline">
-              <Upload className="w-3.5 h-3.5" />
-              Upload .txt/.csv
-              <input
-                type="file"
-                accept=".txt,.csv"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  file.text().then(setRawText);
-                }}
-              />
-            </label>
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer hover:bg-emerald-100 transition">
+                <Camera className="w-3.5 h-3.5" />
+                Scan Bill Photo (AI Vision)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={(e) => handleImageUpload(e.target.files?.[0])}
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#002970] cursor-pointer hover:underline">
+                <Upload className="w-3.5 h-3.5" />
+                Upload .txt/.csv
+                <input
+                  type="file"
+                  accept=".txt,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    file.text().then(setRawText);
+                  }}
+                />
+              </label>
+            </div>
           </div>
           <textarea
             rows={5}

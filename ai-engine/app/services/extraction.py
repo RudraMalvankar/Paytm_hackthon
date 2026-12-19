@@ -62,19 +62,19 @@ def _infer_priority(name: str) -> Tuple[str, float]:
     return "high_margin", 16.0
 
 
-def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None, supplier_id: str, language: str = "hi") -> Tuple[str, List[InvoiceItem], float]:
+def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None, supplier_id: str, language: str = "hi") -> Tuple[str, List[InvoiceItem], float, str]:
     """Extract structured invoice line items via LLM (with regex fallback) or preset."""
     if mode == "preset" or (not raw_text and preset_id):
         key = preset_id if preset_id in PRESET_INVOICES else "ramesh_festival"
         preset = PRESET_INVOICES[key]
-        return preset["invoice_number"], preset["items"], 0.98
+        return preset["invoice_number"], preset["items"], 0.98, "preset"
 
     text = (raw_text or "").strip()
     if text:
-        llm_items = extract_items_with_llm(mode=mode, raw_text=text, language=language)
+        llm_items, provider = extract_items_with_llm(mode=mode, raw_text=text, language=language)
         if llm_items:
             prefix = "VOICE" if mode == "voice" else "INV"
-            return f"{prefix}-{uuid.uuid4().hex[:6].upper()}", llm_items, 0.95
+            return f"{prefix}-{uuid.uuid4().hex[:6].upper()}", llm_items, 0.95, provider
 
     items: List[InvoiceItem] = []
 
@@ -109,7 +109,7 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
                 )
             )
         if items:
-            return f"VOICE-{uuid.uuid4().hex[:6].upper()}", items, 0.91
+            return f"VOICE-{uuid.uuid4().hex[:6].upper()}", items, 0.91, "regex_fallback"
 
     # OCR / structured invoice text parsing: lines like "Item | 10 | 1200" or "Rice x 10 @ 1200" or "Rice - 12000"
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
@@ -154,6 +154,6 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
     if not items:
         # Fallback to Ramesh's festival order if text had no parseable numbers
         preset = PRESET_INVOICES["ramesh_festival"]
-        return preset["invoice_number"], preset["items"], 0.85
+        return preset["invoice_number"], preset["items"], 0.85, "preset_fallback"
 
-    return f"INV-{uuid.uuid4().hex[:6].upper()}", items, 0.94
+    return f"INV-{uuid.uuid4().hex[:6].upper()}", items, 0.94, "regex_fallback"

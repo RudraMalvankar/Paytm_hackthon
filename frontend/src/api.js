@@ -46,6 +46,10 @@ export const api = {
   getTrigger: (merchantId) => request(`/workflow/triggers/${merchantId}`),
   extractInvoice: (payload) =>
     request("/workflow/extract", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  extractInvoiceImage: (payload) =>
+    request("/workflow/extract-image", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  extractInvoiceAudio: (payload) =>
+    request("/workflow/extract-audio", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   recordConsent: (payload) =>
     request("/workflow/consent", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   withdrawConsent: (payload) =>

@@ -36,7 +36,25 @@ class ExtractionResponse(BaseModel):
     total_amount: float
     extraction_confidence: float
     source_mode: str
+    extraction_provider: str = "preset"
+    transcript: Optional[str] = None
     anomalies: List[AnomalyFlag] = []
+
+
+class ImageExtractionRequest(BaseModel):
+    merchant_id: str = "M-RAMESH-001"
+    supplier_id: str = "SUP-001"
+    language: str = "hi"
+    image_base64: str = Field(max_length=7_500_000)
+    mime_type: str = Field(default="image/jpeg", pattern="^image/(jpeg|jpg|png|webp)$")
+
+
+class AudioExtractionRequest(BaseModel):
+    merchant_id: str = "M-RAMESH-001"
+    supplier_id: str = "SUP-001"
+    language: str = "hi"
+    audio_base64: str = Field(max_length=10_000_000)
+    mime_type: str = "audio/webm"
 
 
 class CashFlowSummary(BaseModel):

@@ -1,4 +1,5 @@
 import os
+import uuid
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,9 +16,11 @@ if "STOCKBRIDGE_DB_PATH" not in os.environ and "DATABASE_URL" not in os.environ:
 from db import get_connection, seed_database
 from .models import (
     AffordabilityResult,
+    AudioExtractionRequest,
     CashFlowSummary,
     ExtractionRequest,
     ExtractionResponse,
+    ImageExtractionRequest,
     OptimizeOrderRequest,
     OptimizeOrderResponse,
 )
@@ -25,7 +28,12 @@ from .services.anomaly import detect_anomalies
 from .services.backtest import run_synthetic_backtest
 from .services.cashflow import analyze_cashflow, compute_affordability
 from .services.extraction import extract_invoice_items
-from .services.llm_client import generate_grounded_explanation, generate_lender_reasoning
+from .services.llm_client import (
+    extract_items_from_image,
+    generate_grounded_explanation,
+    generate_lender_reasoning,
+    transcribe_audio_openai,
+)
 from .services.optimiser import optimize_order
 from .services.triggers import get_merchant_trigger
 from .db_routes import router as db_router
@@ -56,9 +64,47 @@ def health() -> dict:
     return {"status": "ok", "service": "stockbridge-ai-engine"}
 
 
+def _build_extraction_response(
+    merchant_id: str,
+    supplier_id: str,
+    inv_num: str,
+    items: list,
+    confidence: float,
+    source_mode: str,
+    provider: str,
+    transcript: str | None = None,
+) -> ExtractionResponse:
+    total_amount = round(sum(i.total for i in items), 2)
+    conn = get_connection()
+    sup = conn.execute("SELECT name FROM suppliers WHERE id = ?", (supplier_id,)).fetchone()
+    conn.close()
+    supplier_name = sup["name"] if sup else "Unverified Supplier"
+
+    anomalies = detect_anomalies(
+        merchant_id=merchant_id,
+        invoice_number=inv_num,
+        supplier_id=supplier_id,
+        items=items,
+        total_amount=total_amount,
+    )
+
+    return ExtractionResponse(
+        invoice_number=inv_num,
+        supplier_id=supplier_id,
+        supplier_name=supplier_name,
+        items=items,
+        total_amount=total_amount,
+        extraction_confidence=confidence,
+        source_mode=source_mode,
+        extraction_provider=provider,
+        transcript=transcript,
+        anomalies=anomalies,
+    )
+
+
 @app.post("/ai/extract-invoice", response_model=ExtractionResponse)
 def api_extract_invoice(req: ExtractionRequest) -> ExtractionResponse:
-    inv_num, items, confidence = extract_invoice_items(
+    inv_num, items, confidence, provider = extract_invoice_items(
         mode=req.mode,
         raw_text=req.raw_text,
         preset_id=req.preset_id,
@@ -68,29 +114,61 @@ def api_extract_invoice(req: ExtractionRequest) -> ExtractionResponse:
     if req.invoice_number:
         inv_num = req.invoice_number
 
-    total_amount = round(sum(i.total for i in items), 2)
-    conn = get_connection()
-    sup = conn.execute("SELECT name FROM suppliers WHERE id = ?", (req.supplier_id,)).fetchone()
-    conn.close()
-    supplier_name = sup["name"] if sup else "Unverified Supplier"
-
-    anomalies = detect_anomalies(
+    return _build_extraction_response(
         merchant_id=req.merchant_id,
-        invoice_number=inv_num,
         supplier_id=req.supplier_id,
+        inv_num=inv_num,
         items=items,
-        total_amount=total_amount,
+        confidence=confidence,
+        source_mode=req.mode,
+        provider=provider,
     )
 
-    return ExtractionResponse(
-        invoice_number=inv_num,
+
+@app.post("/ai/extract-invoice-image", response_model=ExtractionResponse)
+def api_extract_invoice_image(req: ImageExtractionRequest) -> ExtractionResponse:
+    items, provider = extract_items_from_image(req.image_base64, req.mime_type, req.language)
+    if not items:
+        raise HTTPException(
+            status_code=503,
+            detail="Live Vision OCR requires OPENAI_API_KEY (and AI_DEMO_MODE=false) with a readable invoice image.",
+        )
+    inv_num = f"IMG-{uuid.uuid4().hex[:6].upper()}"
+    return _build_extraction_response(
+        merchant_id=req.merchant_id,
         supplier_id=req.supplier_id,
-        supplier_name=supplier_name,
+        inv_num=inv_num,
         items=items,
-        total_amount=total_amount,
-        extraction_confidence=confidence,
-        source_mode=req.mode,
-        anomalies=anomalies,
+        confidence=0.94,
+        source_mode="image_ocr",
+        provider=provider,
+    )
+
+
+@app.post("/ai/extract-invoice-audio", response_model=ExtractionResponse)
+def api_extract_invoice_audio(req: AudioExtractionRequest) -> ExtractionResponse:
+    transcript = transcribe_audio_openai(req.audio_base64, req.mime_type, req.language)
+    if not transcript:
+        raise HTTPException(
+            status_code=503,
+            detail="Live Whisper STT requires OPENAI_API_KEY (and AI_DEMO_MODE=false) with a valid audio recording.",
+        )
+    inv_num, items, confidence, provider = extract_invoice_items(
+        mode="voice",
+        raw_text=transcript,
+        preset_id=None,
+        supplier_id=req.supplier_id,
+        language=req.language,
+    )
+    return _build_extraction_response(
+        merchant_id=req.merchant_id,
+        supplier_id=req.supplier_id,
+        inv_num=inv_num,
+        items=items,
+        confidence=confidence,
+        source_mode="voice_audio",
+        provider=provider,
+        transcript=transcript,
     )
 
 

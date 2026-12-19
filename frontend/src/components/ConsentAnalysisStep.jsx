@@ -51,6 +51,11 @@ export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }
               Invoice <span className="font-mono font-semibold text-slate-700">{extraction.invoice_number}</span> •{" "}
               {extraction.supplier_name} • AI Confidence{" "}
               <span className="font-semibold text-emerald-700">{Math.round(extraction.extraction_confidence * 100)}%</span>
+              {extraction.extraction_provider && (
+                <span className="ml-2 px-2 py-0.5 rounded bg-sky-50 text-[#002970] border border-sky-200 text-[10px] font-bold uppercase">
+                  {extraction.extraction_provider}
+                </span>
+              )}
             </p>
           </div>
           <span className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#002970] text-white tabular-nums shadow-sm">

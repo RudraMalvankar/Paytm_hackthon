@@ -42,7 +42,7 @@ export function createApp() {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "10mb" }));
   app.use(
     createRateLimiter({
       windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS || 60_000),
