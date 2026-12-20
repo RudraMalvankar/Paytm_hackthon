@@ -117,3 +117,30 @@ class OptimizeOrderResponse(BaseModel):
     optimised_items: List[OptimisedItem]
     explanations: List[str]
     needs_optimisation: bool
+
+
+class AgentTurnRequest(BaseModel):
+    merchant_id: str = "M-RAMESH-001"
+    session_id: Optional[str] = None
+    language: str = "hi"
+    text: Optional[str] = Field(default=None, max_length=2000)
+    audio_base64: Optional[str] = Field(default=None, max_length=10_000_000)
+    mime_type: str = "audio/webm"
+    consent_granted: Optional[bool] = None
+    own_funds: Optional[float] = Field(default=None, ge=0, le=100000000)
+    action: Optional[str] = None  # start | confirm_reminder | confirm_financing | slow_day_sim
+
+
+class AgentTurnResponse(BaseModel):
+    session_id: str
+    merchant_id: str
+    transcript: str
+    stt_provider: str
+    reply_text: str
+    reply_audio_b64: Optional[str] = None
+    tts_provider: str = "text_only"
+    stage: str
+    consent_granted: bool
+    tools_called: List[str] = []
+    cards: dict = {}
+    suggested_replies: List[str] = []

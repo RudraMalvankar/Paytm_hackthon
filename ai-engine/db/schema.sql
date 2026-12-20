@@ -126,3 +126,28 @@ CREATE TABLE IF NOT EXISTS repayment_events (
     amount REAL NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS supplier_catalog (
+    id TEXT PRIMARY KEY,
+    supplier_id TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    unit TEXT NOT NULL,
+    unit_price REAL NOT NULL,
+    priority TEXT NOT NULL,
+    margin_pct REAL NOT NULL,
+    festival_tag TEXT,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (supplier_id) REFERENCES suppliers(id)
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+    id TEXT PRIMARY KEY,
+    merchant_id TEXT NOT NULL,
+    festival TEXT NOT NULL,
+    stage TEXT NOT NULL,
+    due_date TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (merchant_id) REFERENCES merchants(id)
+);

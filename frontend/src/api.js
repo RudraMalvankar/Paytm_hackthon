@@ -1,12 +1,15 @@
 const BASE = import.meta.env.VITE_API_BASE || "/api";
 const tokenPromiseCache = {};
+let activeMerchantId = "M-RAMESH-001";
 
 async function getToken(role = "merchant") {
-  if (!tokenPromiseCache[role]) {
-    tokenPromiseCache[role] = fetch(`${BASE}/auth/login`, {
+  const cacheKey = role === "merchant" ? `merchant:${activeMerchantId}` : role;
+  if (!tokenPromiseCache[cacheKey]) {
+    const body = role === "merchant" ? { role, actorId: activeMerchantId } : { role };
+    tokenPromiseCache[cacheKey] = fetch(`${BASE}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
+      body: JSON.stringify(body),
     })
       .then(async (res) => {
         if (!res.ok) throw new Error("Failed to authenticate demo session");
@@ -14,11 +17,11 @@ async function getToken(role = "merchant") {
         return data.token;
       })
       .catch((err) => {
-        delete tokenPromiseCache[role];
+        delete tokenPromiseCache[cacheKey];
         throw err;
       });
   }
-  return tokenPromiseCache[role];
+  return tokenPromiseCache[cacheKey];
 }
 
 async function request(path, options = {}, role = "merchant") {
@@ -40,9 +43,12 @@ async function request(path, options = {}, role = "merchant") {
 }
 
 export const api = {
+  setActiveMerchant: (merchantId) => {
+    if (merchantId) activeMerchantId = merchantId;
+  },
   getApplication: (id) => request(`/workflow/applications/${id}`),
   acceptTerms: (id) => request(`/workflow/applications/${id}/accept`, { method: "POST" }),
-  getMerchants: () => request("/merchants"),
+  getMerchants: () => request("/merchants", {}, "admin"),
   getMerchantDetail: (id) => request(`/merchants/${id}`),
   getSuppliers: () => request("/suppliers"),
   getTrigger: (merchantId) => request(`/workflow/triggers/${merchantId}`),
@@ -63,6 +69,13 @@ export const api = {
     request("/workflow/explain", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   speakOffer: (payload) =>
     request("/workflow/speak", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  agentTurn: (payload) =>
+    request("/workflow/agent/turn", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  getCatalog: (festivalTag) =>
+    request(`/workflow/catalog${festivalTag ? `?festival_tag=${encodeURIComponent(festivalTag)}` : ""}`),
+  getReminders: (merchantId) => request(`/workflow/reminders/${encodeURIComponent(merchantId)}`),
+  createReminder: (payload) =>
+    request("/workflow/reminders", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   uploadQrCsv: (merchantId, csvText) =>
     request(`/workflow/merchants/${merchantId}/qr-upload`, { method: "POST", body: JSON.stringify({ csv_text: csvText }) }, "merchant"),
   confirmApplication: (payload) =>

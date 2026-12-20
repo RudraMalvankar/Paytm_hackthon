@@ -23,12 +23,17 @@ HINDI_NUMBER_WORDS = {
 def _get_config() -> Dict[str, Any]:
     openai_key = os.environ.get("OPENAI_API_KEY", "").strip()
     anthropic_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    elevenlabs_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
     kill_switch = os.environ.get("AI_KILL_SWITCH", "false").lower() == "true"
-    has_any_key = bool(openai_key or anthropic_key)
+    has_any_key = bool(openai_key or anthropic_key or elevenlabs_key)
     demo_mode = os.environ.get("AI_DEMO_MODE", "false" if has_any_key else "true").lower() == "true"
     return {
         "openai_key": openai_key,
         "anthropic_key": anthropic_key,
+        "elevenlabs_key": elevenlabs_key,
+        "elevenlabs_voice_id": os.environ.get("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb").strip(),
+        "elevenlabs_stt": os.environ.get("ELEVENLABS_STT_MODEL", "scribe_v1").strip(),
+        "elevenlabs_tts": os.environ.get("ELEVENLABS_TTS_MODEL", "eleven_multilingual_v2").strip(),
         "kill_switch": kill_switch,
         "demo_mode": demo_mode,
         "openai_fast": os.environ.get("OPENAI_MODEL_FAST", "gpt-4o-mini"),
@@ -265,6 +270,32 @@ def extract_items_from_image(image_base64: str, mime_type: str = "image/jpeg", l
     return items, f"openai_vision:{cfg['openai_fast']}"
 
 
+def transcribe_audio_elevenlabs(audio_base64: str, mime_type: str = "audio/webm", language: str = "hi") -> Optional[str]:
+    """Transcribe regional Hinglish/Hindi/Marathi audio via ElevenLabs Scribe STT API."""
+    cfg = _get_config()
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["elevenlabs_key"]:
+        return None
+
+    clean_b64 = audio_base64.split(",", 1)[-1].strip()
+    lang_map = {"hi": "hin", "mr": "mar", "en": "eng", "ta": "tam"}
+    lang_code = lang_map.get(language[:2].lower(), "hin")
+    try:
+        audio_bytes = base64.b64decode(clean_b64)
+        ext = "webm" if "webm" in mime_type else "wav" if "wav" in mime_type else "mp3"
+        with httpx.Client(timeout=25.0) as client:
+            resp = client.post(
+                "https://api.elevenlabs.io/v1/speech-to-text",
+                headers={"xi-api-key": cfg["elevenlabs_key"]},
+                data={"model_id": cfg["elevenlabs_stt"], "language_code": lang_code},
+                files={"file": (f"voice.{ext}", audio_bytes, mime_type)},
+            )
+            if resp.status_code != 200:
+                return None
+            return (resp.json().get("text") or "").strip() or None
+    except Exception:
+        return None
+
+
 def transcribe_audio_openai(audio_base64: str, mime_type: str = "audio/webm", language: str = "hi") -> Optional[str]:
     """Transcribe regional voice order audio via OpenAI Whisper API."""
     cfg = _get_config()
@@ -287,6 +318,17 @@ def transcribe_audio_openai(audio_base64: str, mime_type: str = "audio/webm", la
             return resp.json().get("text") or None
     except Exception:
         return None
+
+
+def transcribe_audio(audio_base64: str, mime_type: str = "audio/webm", language: str = "hi") -> Tuple[Optional[str], str]:
+    """Unified STT: prefers ElevenLabs Scribe, falls back to OpenAI Whisper."""
+    el_text = transcribe_audio_elevenlabs(audio_base64, mime_type=mime_type, language=language)
+    if el_text:
+        return el_text, "elevenlabs_scribe"
+    oai_text = transcribe_audio_openai(audio_base64, mime_type=mime_type, language=language)
+    if oai_text:
+        return oai_text, "openai_whisper"
+    return None, "fallback"
 
 
 def generate_grounded_explanation(
@@ -373,6 +415,49 @@ def generate_lender_reasoning(
     return fallback, "deterministic_template"
 
 
+def synthesize_speech_elevenlabs(text: str, language: str = "hi") -> Optional[str]:
+    """Generate MP3 speech audio via ElevenLabs TTS (cached by text hash)."""
+    cfg = _get_config()
+    if cfg["kill_switch"] or cfg["demo_mode"] or not cfg["elevenlabs_key"]:
+        return None
+    clean_text = text.strip()[:600]
+    if not clean_text:
+        return None
+
+    cache_key = hashlib.sha256(f"el_tts|{cfg['elevenlabs_voice_id']}|{language}|{clean_text}".encode("utf-8")).hexdigest()
+    cached = _cache_get(cache_key)
+    if cached is not None:
+        return cached
+
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{cfg['elevenlabs_voice_id']}",
+                headers={
+                    "xi-api-key": cfg["elevenlabs_key"],
+                    "Content-Type": "application/json",
+                    "Accept": "audio/mpeg",
+                },
+                json={
+                    "text": clean_text,
+                    "model_id": cfg["elevenlabs_tts"],
+                    "voice_settings": {
+                        "stability": 0.48,
+                        "similarity_boost": 0.80,
+                        "style": 0.35,
+                        "use_speaker_boost": True,
+                    },
+                },
+            )
+            if resp.status_code != 200:
+                return None
+            b64 = base64.b64encode(resp.content).decode("ascii")
+            _cache_set(cache_key, b64, cfg["max_cache"])
+            return b64
+    except Exception:
+        return None
+
+
 def synthesize_speech_openai(text: str, language: str = "hi") -> Optional[str]:
     """Generate MP3 speech audio via OpenAI tts-1 (cached by text hash)."""
     cfg = _get_config()
@@ -409,3 +494,15 @@ def synthesize_speech_openai(text: str, language: str = "hi") -> Optional[str]:
             return b64
     except Exception:
         return None
+
+
+def synthesize_speech(text: str, language: str = "hi") -> Tuple[Optional[str], str]:
+    """Unified TTS: prefers ElevenLabs Multilingual v2, falls back to OpenAI tts-1."""
+    cfg = _get_config()
+    el_b64 = synthesize_speech_elevenlabs(text, language=language)
+    if el_b64:
+        return el_b64, f"elevenlabs:{cfg['elevenlabs_tts']}"
+    oai_b64 = synthesize_speech_openai(text, language=language)
+    if oai_b64:
+        return oai_b64, "openai_tts"
+    return None, "text_only"

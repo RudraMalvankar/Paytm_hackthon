@@ -5,7 +5,7 @@ import { requireRole } from "../middleware/auth.js";
 const router = express.Router();
 const AI_ENGINE_URL = process.env.AI_ENGINE_URL || "http://localhost:8000";
 
-export async function proxyJson(path, options = {}, { timeoutMs = 15_000, retries = 1 } = {}) {
+export async function proxyJson(path, options = {}, { timeoutMs = 35_000, retries = 1 } = {}) {
   if (options.method && options.method !== "GET") retries = 0;
   let lastErr;
   const { headers: optHeaders, ...restOptions } = options;
@@ -209,6 +209,55 @@ router.get("/applications/:id", requireRole("merchant"), async (req, res) => {
 router.post("/applications/:id/accept", requireRole("merchant"), async (req, res) => {
   try { res.json(await proxyJson(`/db/applications/${encodeURIComponent(req.params.id)}/accept`, { method: "POST" })); }
   catch (err) { res.status(err.status || 503).json({ error: err.message }); }
+});
+
+router.post("/agent/turn", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const payload = {
+      ...req.body,
+      merchant_id: req.body?.merchant_id || req.actor.actorId || "M-RAMESH-001",
+    };
+    const data = await proxyJson(
+      "/ai/agent/turn",
+      { method: "POST", body: JSON.stringify(payload) },
+      { timeoutMs: 30_000, retries: 0 }
+    );
+    res.json(data);
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
+router.get("/catalog", async (req, res) => {
+  try {
+    const qs = new URLSearchParams();
+    if (req.query.festival_tag) qs.set("festival_tag", String(req.query.festival_tag));
+    if (req.query.supplier_id) qs.set("supplier_id", String(req.query.supplier_id));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    res.json(await proxyJson(`/db/catalog${suffix}`));
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
+router.get("/reminders/:merchantId", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    res.json(await proxyJson(`/db/reminders/${encodeURIComponent(req.params.merchantId)}`));
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
+router.post("/reminders", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    const payload = {
+      ...req.body,
+      merchant_id: req.body?.merchant_id || req.actor.actorId || "M-RAMESH-001",
+    };
+    res.status(201).json(await proxyJson("/db/reminders", { method: "POST", body: JSON.stringify(payload) }));
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
 });
 
 export default router;

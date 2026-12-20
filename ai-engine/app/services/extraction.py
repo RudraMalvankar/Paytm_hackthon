@@ -72,7 +72,9 @@ def extract_invoice_items(mode: str, raw_text: str | None, preset_id: str | None
         return preset["invoice_number"], preset["items"], 0.98, "preset"
 
     text = (raw_text or "").strip()
-    if text:
+    non_empty_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    is_pipe_table = mode == "invoice" and bool(non_empty_lines) and all(ln.count("|") >= 2 for ln in non_empty_lines)
+    if text and not is_pipe_table:
         llm_items, provider = extract_items_with_llm(mode=mode, raw_text=text, language=language)
         if llm_items:
             prefix = "VOICE" if mode == "voice" else "INV"

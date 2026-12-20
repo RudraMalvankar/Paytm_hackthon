@@ -59,8 +59,11 @@ class PgConnectionWrapper:
             return
         self._closed = True
         try:
-            self._conn.rollback()
-            _PG_POOL.put_nowait(self._conn)
+            if not self._conn.closed and not self._conn.broken:
+                self._conn.rollback()
+                _PG_POOL.put_nowait(self._conn)
+            else:
+                self._conn.close()
         except Exception:
             try:
                 self._conn.close()
@@ -77,8 +80,16 @@ def get_connection() -> Any:
         while not _PG_POOL.empty():
             try:
                 pooled = _PG_POOL.get_nowait()
-                if not pooled.closed:
-                    return PgConnectionWrapper(pooled)
+                if not pooled.closed and not pooled.broken:
+                    try:
+                        pooled.execute("SELECT 1")
+                        pooled.rollback()
+                        return PgConnectionWrapper(pooled)
+                    except Exception:
+                        try:
+                            pooled.close()
+                        except Exception:
+                            pass
             except queue.Empty:
                 break
 

@@ -19,6 +19,8 @@ if "STOCKBRIDGE_DB_PATH" not in os.environ and "DATABASE_URL" not in os.environ:
 from db import get_connection, seed_database
 from .models import (
     AffordabilityResult,
+    AgentTurnRequest,
+    AgentTurnResponse,
     AudioExtractionRequest,
     CashFlowSummary,
     ExtractionRequest,
@@ -36,9 +38,10 @@ from .services.llm_client import (
     extract_items_from_image,
     generate_grounded_explanation,
     generate_lender_reasoning,
-    synthesize_speech_openai,
-    transcribe_audio_openai,
+    synthesize_speech,
+    transcribe_audio,
 )
+from .services.agent import run_agent_turn
 from .services.optimiser import optimize_order
 from .services.triggers import get_merchant_trigger
 from .db_routes import router as db_router
@@ -185,11 +188,11 @@ def api_extract_invoice_image(req: ImageExtractionRequest) -> ExtractionResponse
 
 @app.post("/ai/extract-invoice-audio", response_model=ExtractionResponse)
 def api_extract_invoice_audio(req: AudioExtractionRequest) -> ExtractionResponse:
-    transcript = transcribe_audio_openai(req.audio_base64, req.mime_type, req.language)
+    transcript, stt_source = transcribe_audio(req.audio_base64, req.mime_type, req.language)
     if not transcript:
         raise HTTPException(
             status_code=503,
-            detail="Live Whisper STT requires OPENAI_API_KEY (and AI_DEMO_MODE=false) with a valid audio recording.",
+            detail="Live STT requires ELEVENLABS_API_KEY or OPENAI_API_KEY (and AI_DEMO_MODE=false) with a valid audio recording.",
         )
     inv_num, items, confidence, provider = extract_invoice_items(
         mode="voice",
@@ -292,7 +295,15 @@ def api_speak(payload: dict) -> dict:
     language = str(payload.get("language", "hi"))
     if not text:
         raise HTTPException(status_code=400, detail="Text is required for speech synthesis.")
-    audio_b64 = synthesize_speech_openai(text, language)
+    audio_b64, provider = synthesize_speech(text, language)
     if not audio_b64:
-        raise HTTPException(status_code=503, detail="Live OpenAI TTS unavailable; use browser speech fallback.")
-    return {"audio_base64": audio_b64, "mime_type": "audio/mpeg", "provider": "openai:tts-1"}
+        raise HTTPException(status_code=503, detail="Live TTS unavailable; use browser speech fallback.")
+    return {"audio_base64": audio_b64, "mime_type": "audio/mpeg", "provider": provider}
+
+
+@app.post("/ai/agent/turn", response_model=AgentTurnResponse)
+def api_agent_turn(req: AgentTurnRequest) -> AgentTurnResponse:
+    try:
+        return run_agent_turn(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))

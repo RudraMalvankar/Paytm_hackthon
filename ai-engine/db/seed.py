@@ -4,17 +4,88 @@ from datetime import datetime, timedelta, timezone
 from .database import get_connection, init_db
 
 
+def _seed_supplier_catalog(conn, now_iso: str) -> None:
+    """Seed wholesaler rate-card items if supplier_catalog is empty."""
+    cat_count = conn.execute("SELECT COUNT(*) as cnt FROM supplier_catalog").fetchone()["cnt"]
+    if cat_count > 0:
+        return
+    catalog_rows = [
+        ("CAT-001", "SUP-001", "White Til (Sesame Seeds 1kg)", "kg", 160.0, "essential", 18.0, "sankranti", now_iso),
+        ("CAT-002", "SUP-001", "Kolhapuri Gud / Jaggery (1kg)", "kg", 65.0, "essential", 16.0, "sankranti", now_iso),
+        ("CAT-003", "SUP-001", "Fortune Sunflower Oil (15L Tin)", "tin", 2000.0, "essential", 12.0, "sankranti", now_iso),
+        ("CAT-004", "SUP-001", "Toor Dal & Basmati Rice (Staples)", "bag", 1200.0, "essential", 14.0, "sankranti", now_iso),
+        ("CAT-005", "SUP-001", "Festival Dry Fruit & Gift Hampers", "box", 1000.0, "festival", 24.0, "sankranti", now_iso),
+        ("CAT-006", "SUP-002", "Biscuits, Namkeen & Tea Packs", "pack", 500.0, "high_margin", 20.0, "sankranti", now_iso),
+        ("CAT-007", "SUP-002", "Atta & Wheat Flour (50kg)", "bag", 1600.0, "essential", 13.0, "weekly", now_iso),
+        ("CAT-008", "SUP-002", "Cold Drinks & Juices Crate", "crate", 750.0, "optional", 22.0, "weekly", now_iso),
+        ("CAT-009", "SUP-003", "Kaju Badam Mix (500g Pack)", "pack", 450.0, "festival", 24.0, "holi", now_iso),
+        ("CAT-010", "SUP-003", "Gujiya & Festive Sweet Mix", "box", 380.0, "festival", 22.0, "holi", now_iso),
+    ]
+    conn.executemany(
+        """
+        INSERT INTO supplier_catalog (
+            id, supplier_id, item_name, unit, unit_price, priority, margin_pct, festival_tag, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        catalog_rows,
+    )
+
+
+def _seed_patel_store(conn, now: datetime, now_iso: str) -> None:
+    """Ensure 4th demo store (Patel Festive Mart, high-cash zero-loan profile) exists."""
+    exists = conn.execute("SELECT COUNT(*) as cnt FROM merchants WHERE id = 'M-PATEL-004'").fetchone()["cnt"]
+    if exists > 0:
+        return
+    conn.execute(
+        """
+        INSERT INTO merchants (
+            id, name, business_name, category, city, phone, preferred_language,
+            cash_in_hand, monthly_rent, monthly_utilities, existing_emi, kyc_status, credit_score, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "M-PATEL-004",
+            "Kiran Patel",
+            "Patel Festive Mart",
+            "Kirana & Dry Fruits",
+            "Surat, Gujarat",
+            "+91-98250-77123",
+            "hi",
+            35000.0,
+            9000.0,
+            2100.0,
+            0.0,
+            "VERIFIED",
+            768,
+            now_iso,
+        ),
+    )
+    qr_rows = []
+    for days_ago in range(60, 0, -1):
+        d = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+        wave = math.sin(days_ago * 0.4) * 380.0 + (450.0 if days_ago % 7 in (0, 6) else 0.0)
+        inflow = round(max(1500.0, 3900.0 + wave), 2)
+        cnt = max(14, 34 + int(wave / 90))
+        qr_rows.append(("M-PATEL-004", d, inflow, cnt))
+    conn.executemany(
+        "INSERT INTO qr_transactions (merchant_id, tx_date, inflow_amount, tx_count) VALUES (?, ?, ?, ?)",
+        qr_rows,
+    )
+
+
 def seed_database() -> None:
     """Seed realistic Paytm StockBridge AI demo data if empty."""
     init_db()
     conn = get_connection()
-    existing = conn.execute("SELECT COUNT(*) as cnt FROM merchants").fetchone()["cnt"]
-    if existing > 0:
-        conn.close()
-        return
-
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
+    existing = conn.execute("SELECT COUNT(*) as cnt FROM merchants").fetchone()["cnt"]
+    if existing > 0:
+        _seed_supplier_catalog(conn, now_iso)
+        _seed_patel_store(conn, now, now_iso)
+        conn.commit()
+        conn.close()
+        return
 
     merchants = [
         (
@@ -192,6 +263,9 @@ def seed_database() -> None:
         "INSERT INTO repayments (application_id, due_date, amount_due, amount_paid, channel, status) VALUES (?, ?, ?, ?, ?, ?)",
         repay_rows,
     )
+
+    _seed_supplier_catalog(conn, now_iso)
+    _seed_patel_store(conn, now, now_iso)
 
     conn.commit()
     conn.close()

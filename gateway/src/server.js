@@ -57,6 +57,13 @@ export function createApp() {
     res.json({ status: "ok", service: "stockbridge-api-gateway" });
   });
 
+  const DEMO_MERCHANT_IDS = new Set([
+    "M-RAMESH-001",
+    "M-SUNITA-002",
+    "M-VIKRAM-003",
+    "M-PATEL-004",
+  ]);
+
   app.post("/api/auth/login", (req, res) => {
     if (process.env.NODE_ENV === "production") return res.status(403).json({ error: "Demo login is disabled in production" });
     const role = String(req.body?.role || "merchant").toLowerCase();
@@ -64,7 +71,14 @@ export function createApp() {
     if (!user) {
       return res.status(400).json({ error: "INVALID_ROLE", message: "Supported demo roles: merchant, lender, admin" });
     }
-    const actorId = user.actorId;
+    let actorId = user.actorId;
+    if (role === "merchant" && req.body?.actorId) {
+      const requested = String(req.body.actorId).trim();
+      if (!DEMO_MERCHANT_IDS.has(requested)) {
+        return res.status(400).json({ error: "INVALID_DEMO_STORE", message: "Unknown demo store ID" });
+      }
+      actorId = requested;
+    }
     const token = signJwt({ role: user.role, actorId });
     res.json({ token, role: user.role, actorId, name: user.name });
   });

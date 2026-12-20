@@ -567,3 +567,66 @@ def accept_terms(app_id: str, request: Request):
     conn.commit()
     conn.close()
     return {"id": app_id, "status": "SIMULATED_DISBURSED"}
+
+
+@router.get("/catalog")
+def list_catalog(festival_tag: Optional[str] = None, supplier_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    conn = get_connection()
+    query = """
+        SELECT c.*, s.name AS supplier_name, s.upi_vpa AS supplier_upi
+        FROM supplier_catalog c
+        JOIN suppliers s ON c.supplier_id = s.id
+        WHERE 1=1
+    """
+    params: List[Any] = []
+    if festival_tag:
+        query += " AND (c.festival_tag = ? OR c.festival_tag IS NULL)"
+        params.append(festival_tag)
+    if supplier_id:
+        query += " AND c.supplier_id = ?"
+        params.append(supplier_id)
+    query += " ORDER BY c.id"
+    rows = conn.execute(query, params).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+class ReminderCreatePayload(BaseModel):
+    merchant_id: str
+    festival: str
+    stage: str = "T-7d"
+    due_date: str
+    message: str
+
+
+@router.get("/reminders/{merchant_id}")
+def list_reminders(merchant_id: str, request: Request) -> List[Dict[str, Any]]:
+    if request.headers.get("x-actor-role") == "merchant" and request.headers.get("x-actor-id") != merchant_id:
+        raise HTTPException(403, "Merchant ownership mismatch")
+    conn = get_connection()
+    rows = conn.execute(
+        "SELECT * FROM reminders WHERE merchant_id = ? ORDER BY due_date ASC",
+        (merchant_id,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+@router.post("/reminders")
+def create_reminder(payload: ReminderCreatePayload, request: Request) -> Dict[str, Any]:
+    if request.headers.get("x-actor-role") == "merchant" and request.headers.get("x-actor-id") != payload.merchant_id:
+        raise HTTPException(403, "Merchant ownership mismatch")
+    rem_id = f"REM-{uuid.uuid4().hex[:8].upper()}"
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = get_connection()
+    conn.execute(
+        """
+        INSERT INTO reminders (id, merchant_id, festival, stage, due_date, message, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)
+        """,
+        (rem_id, payload.merchant_id, payload.festival, payload.stage, payload.due_date, payload.message, now_iso),
+    )
+    conn.commit()
+    row = conn.execute("SELECT * FROM reminders WHERE id = ?", (rem_id,)).fetchone()
+    conn.close()
+    return dict(row)

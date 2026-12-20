@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Wallet,
   Check,
+  Mic,
 } from "lucide-react";
 import { api } from "./api";
 import MerchantInputStep from "./components/MerchantInputStep";
@@ -16,6 +17,8 @@ import OrderOptimiserStep from "./components/OrderOptimiserStep";
 import LenderDashboard from "./components/LenderDashboard";
 import MerchantTerms from "./components/MerchantTerms";
 import PilotDashboard from "./components/PilotDashboard";
+import VoiceCopilot from "./components/VoiceCopilot";
+import DemoStoreLogin from "./components/DemoStoreLogin";
 
 const STEPS = [
   { num: 1, label: "Invoice / Voice Input", sub: "OCR & Speech AI" },
@@ -24,7 +27,8 @@ const STEPS = [
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("merchant"); // merchant | lender | pilot
+  const [activeTab, setActiveTab] = useState("copilot"); // copilot | merchant | lender | pilot
+  const [loggedInMerchantId, setLoggedInMerchantId] = useState(null);
   const [merchantStep, setMerchantStep] = useState(0);
   const [merchants, setMerchants] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -84,9 +88,10 @@ export default function App() {
           {/* Segmented Navigation */}
           <nav className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0">
             {[
-              { id: "merchant", label: "Merchant", icon: Store },
+              { id: "copilot", label: "Home", icon: Mic },
+              { id: "merchant", label: "Bill & Loan", icon: Store },
               { id: "lender", label: "Lender", icon: Building2 },
-              { id: "pilot", label: "Pilot", icon: BarChart3 },
+              { id: "pilot", label: "Metrics", icon: BarChart3 },
             ].map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
@@ -122,6 +127,7 @@ export default function App() {
                 <select
                   value={selectedMerchantId}
                   onChange={(e) => {
+                    api.setActiveMerchant(e.target.value);
                     setSelectedMerchantId(e.target.value);
                     resetWorkflow();
                   }}
@@ -270,6 +276,50 @@ export default function App() {
               </>
             )}
           </div>
+        )}
+
+        {activeTab === "copilot" && !loggedInMerchantId && (
+          <DemoStoreLogin
+            merchants={merchants}
+            onSelectStore={(id) => {
+              api.setActiveMerchant(id);
+              setSelectedMerchantId(id);
+              setLoggedInMerchantId(id);
+              resetWorkflow();
+            }}
+          />
+        )}
+
+        {activeTab === "copilot" && loggedInMerchantId && effectiveMerchant && (
+          <VoiceCopilot
+            merchant={effectiveMerchant}
+            onCashChange={(val) => setCustomOwnFunds(val)}
+            onSwitchStore={() => setLoggedInMerchantId(null)}
+            onHandoverToOptimiser={(items) => {
+              const totalAmount = items.reduce((s, i) => s + (Number(i.total) || 0), 0);
+              setExtraction({
+                invoice_number: `EST-${Date.now().toString().slice(-6)}`,
+                supplier_id: items[0]?.supplier_id || "SUP-001",
+                supplier_name: items[0]?.supplier_name || "Shree Ganesh Agro Distributors",
+                items: items.map((i) => ({
+                  id: i.id,
+                  name: i.name,
+                  qty: i.qty,
+                  unit_price: i.unit_price,
+                  total: i.total,
+                  priority: i.priority,
+                  margin_pct: i.margin_pct,
+                })),
+                total_amount: totalAmount,
+                extraction_confidence: 0.96,
+                source_mode: "voice_copilot",
+                extraction_provider: "supplier_catalog",
+                anomalies: [],
+              });
+              setActiveTab("merchant");
+              setMerchantStep(1);
+            }}
+          />
         )}
 
         {activeTab === "lender" && <LenderDashboard />}
