@@ -589,6 +589,9 @@ def simulate_repayment(repay_id: int, payload: Optional[RepaymentEvent] = None):
         conn.execute("UPDATE credit_applications SET status='CLOSED',updated_at=? WHERE id=?", (datetime.now(timezone.utc).isoformat(),app_id))
         conn.execute("DELETE FROM credit_reservations WHERE application_id=?", (app_id,))
         emit(conn,"credit","LoanClosed",app["merchant_id"],{"application_id":app_id})
+        log_audit("system", "SIMULATED_SETTLEMENT", "LOAN_CLOSED", "credit_application", app_id, {})
+    elif remaining:
+        conn.execute("UPDATE credit_applications SET status='REPAYING',updated_at=? WHERE id=?", (datetime.now(timezone.utc).isoformat(), app_id))
     conn.commit()
     conn.close()
     log_audit("system", "SIMULATED_SETTLEMENT", "REPAYMENT_CAPTURED", "repayment", str(repay_id), {"amount": amount, "event_id": event_id})

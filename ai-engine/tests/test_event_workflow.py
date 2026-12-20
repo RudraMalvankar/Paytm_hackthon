@@ -56,11 +56,13 @@ def test_shared_lifecycle(merchant):
     rows=merchant.get("/db/repayments",headers=LENDER,params={"application_id":ident}).json()
     for row in rows:
         merchant.post(f"/db/repayments/{row['id']}/simulate-pay",headers=LENDER).raise_for_status()
+    merchant.post(f"/db/repayments/{rows[-1]['id']}/simulate-pay",headers=LENDER).raise_for_status()
     assert merchant.get(path).json()["status"]=="CLOSED"
     assert merchant.get("/ai/affordability/"+MID).json()==before
     conn=database.get_connection()
     assert conn.execute("SELECT COUNT(*) AS n FROM payouts WHERE application_id=?",(ident,)).fetchone()["n"]==1
     assert not conn.execute("SELECT * FROM credit_reservations WHERE application_id=?",(ident,)).fetchone()
+    assert conn.execute("SELECT COUNT(*) AS n FROM audit_logs WHERE entity_id=? AND action='LOAN_CLOSED'", (ident,)).fetchone()["n"] == 1
     conn.close()
 
 def test_projection_consent_and_duplicate(merchant):
