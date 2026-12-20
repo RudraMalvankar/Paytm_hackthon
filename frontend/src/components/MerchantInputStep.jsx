@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { CalendarClock, Camera, FileText, Mic, Sparkles, Square, Upload, Loader2 } from "lucide-react";
+import { CalendarClock, Camera, FileText, Loader2, Mic, Square, Upload } from "lucide-react";
 import { api } from "../api";
+import { formatINR } from "../utils/format";
 
 const VOICE_PRESETS = {
   hi: "10 bori chawal 1200 rupaye, 5 tin tel 2000 rupaye, 12 pack namkeen biscuit 500 rupaye aur 7 pack festival dry fruit 1000 rupaye chahiye",
@@ -12,11 +13,12 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
   const [mode, setMode] = useState("preset"); // preset | invoice | voice
   const [supplierId, setSupplierId] = useState("SUP-001");
   const [presetId, setPresetId] = useState("ramesh_festival");
-  const [recentOrder,setRecentOrder] = useState(null);
+  const [recentOrder, setRecentOrder] = useState(null);
   const [trigger, setTrigger] = useState(null);
   const [rawText, setRawText] = useState(
     "Toor Dal & Basmati Rice | 10 | 1200\nFortune Sunflower Oil 15L | 5 | 2000\nBiscuits & Namkeen | 12 | 500\nFestival Dry Fruit Hampers | 7 | 1000"
   );
+  const [selectedFile, setSelectedFile] = useState("");
   const [language, setLanguage] = useState("hi");
   const [voiceText, setVoiceText] = useState(VOICE_PRESETS.hi);
   const [listening, setListening] = useState(false);
@@ -25,18 +27,11 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
 
   useEffect(() => {
     let cancelled = false;
-    api.recentOrder(merchantId).then(order => { if (!cancelled) setRecentOrder(order); }).catch(() => {});
-    api
-      .getTrigger(merchantId)
-      .then((data) => {
-        if (!cancelled) setTrigger(data);
-      })
-      .catch(() => {
-        if (!cancelled) setTrigger(null);
-      });
-    return () => {
-      cancelled = true;
-    };
+    api.recentOrder(merchantId).then((order) => { if (!cancelled) setRecentOrder(order); }).catch(() => {});
+    api.getTrigger(merchantId)
+      .then((data) => { if (!cancelled) setTrigger(data); })
+      .catch(() => { if (!cancelled) setTrigger(null); });
+    return () => { cancelled = true; };
   }, [merchantId]);
 
   const mediaRecorderRef = useRef(null);
@@ -48,6 +43,7 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
       setError("Image must be under 5 MB.");
       return;
     }
+    setSelectedFile(file.name);
     setLoading(true);
     setError("");
     try {
@@ -118,7 +114,7 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
         setListening(true);
         return;
       } catch {
-        // Fallback to Web Speech API or preset below
+        // Fallback below
       }
     }
 
@@ -161,31 +157,39 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
   };
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">Step 1 & 2: Supplier Order Input & AI Extraction</h2>
-          <p className="text-sm text-slate-500">
-            Upload a supplier invoice or speak in your regional language. AI extracts items, quantities, and prices.
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink pb-4">
+        <div className="space-y-1">
+          <h2 className="text-2xl sm:text-[28px] font-semibold text-ink leading-tight">
+            Plan your next purchase
+          </h2>
+          <p className="text-sm text-slatebrand">
+            Enter a supplier order by preset, invoice text/photo, or voice note.
           </p>
         </div>
-        <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
+
+        <div role="tablist" aria-label="Input method" className="flex flex-wrap border-b border-rule gap-4">
           {[
-            { id: "preset", label: "Demo Preset", icon: Sparkles },
-            { id: "invoice", label: "Invoice OCR", icon: FileText },
-            { id: "voice", label: "Regional Voice", icon: Mic },
+            { id: "preset", label: "Preset order", icon: FileText },
+            { id: "invoice", label: "Invoice / OCR", icon: Camera },
+            { id: "voice", label: "Voice entry", icon: Mic },
           ].map((tab) => {
             const Icon = tab.icon;
+            const active = mode === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setMode(tab.id)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  mode === tab.id ? "bg-[#002970] text-white shadow" : "text-slate-600 hover:text-slate-900"
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold pb-2 min-h-[40px] border-b-2 ${
+                  active
+                    ? "text-ink border-ink"
+                    : "text-slatebrand border-transparent hover:text-ink"
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                 {tab.label}
               </button>
             );
@@ -193,197 +197,248 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
         </div>
       </div>
 
-      {/* Right-Moment Seasonal / Festival Restock Trigger */}
+      {/* Upcoming Opportunity Notice */}
       {trigger && (
-        <div className="rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-              <CalendarClock className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-amber-800">{trigger.festival_name}</span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 text-amber-900">
-                  {trigger.days_until} days away
-                </span>
-                {trigger.recommended_safe_loan && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    ₹{trigger.recommended_safe_loan.toLocaleString()} indicative
-                  </span>
-                )}
-              </div>
-              <p className="text-sm font-bold text-slate-900 mt-0.5">{trigger.headline}</p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {trigger.detail}{" "}{trigger.assessed_at && <time>{new Date(trigger.assessed_at).toLocaleString()}</time>}
-                {trigger.recommended_safe_loan && (
-                  <>Indicative limit: <strong>₹{trigger.recommended_safe_loan.toLocaleString()}</strong> ({trigger.recommended_tenure_days}d).</>
+        <section aria-label="Upcoming opportunity" className="sb-summary p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <CalendarClock className="w-5 h-5 text-ink shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1 min-w-0">
+              <p className="text-xs uppercase tracking-wider text-slatebrand font-medium">
+                {trigger.festival_name} · {trigger.days_until} days away
+                {trigger.recommended_safe_loan ? ` · Indicative ${formatINR(trigger.recommended_safe_loan)}` : ""}
+              </p>
+              <p className="text-sm font-semibold text-ink">{trigger.headline}</p>
+              <p className="text-xs text-slatebrand leading-relaxed">
+                {trigger.detail}{" "}
+                {trigger.assessed_at && (
+                  <time dateTime={trigger.assessed_at}>
+                    ({new Date(trigger.assessed_at).toLocaleString("en-IN")})
+                  </time>
                 )}
               </p>
+              {trigger.opportunity_id && (
+                <div className="flex flex-wrap gap-4 pt-1 text-xs">
+                  {["snooze", "dismiss"].map((action) => (
+                    <button
+                      key={action}
+                      type="button"
+                      className="underline font-medium text-ink hover:text-slatebrand"
+                      onClick={async () => {
+                        try {
+                          await api.changeOpportunity(merchantId, trigger.opportunity_id, action);
+                          setTrigger(await api.getTrigger(merchantId));
+                        } catch (e) {
+                          setError(e.message);
+                        }
+                      }}
+                    >
+                      {action === "snooze" ? "Remind me in one hour" : "Dismiss opportunity"}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
+
           <button
             type="button"
             onClick={() => {
               setMode("preset");
               setPresetId(trigger.preset_id || "ramesh_festival");
             }}
-            className="px-3.5 py-2 rounded-lg bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition shrink-0"
+            className="sb-btn-secondary px-4 text-xs font-semibold shrink-0"
           >
-            Load Safe Restock Plan
+            Load restock plan
           </button>
-        </div>
+        </section>
       )}
 
-      {recentOrder && <button type="button" className="text-sm underline" onClick={() => {
-        setMode("invoice"); setSupplierId(recentOrder.supplier_id);
-        setRawText(recentOrder.items.map(i => `${i.name} | ${i.qty} | ${i.unit_price}`).join("\n"));
-      }}>Review items from {recentOrder.order_id}</button>}
-      {trigger?.opportunity_id && <div className="flex gap-3">
-        {["dismiss","snooze"].map(action => <button key={action} type="button" className="text-sm underline" onClick={async () => {
-          try { await api.changeOpportunity(merchantId,trigger.opportunity_id,action); setTrigger(await api.getTrigger(merchantId)); }
-          catch (e) { setError(e.message); }
-        }}>{action === "snooze" ? "Remind me in one hour" : "Dismiss opportunity"}</button>)}
-      </div>}
-      {/* Verified Supplier */}
-      <div>
-        <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
-          Verified Supplier (Paytm Registry)
-        </label>
-        <select
-          value={supplierId}
-          onChange={(e) => setSupplierId(e.target.value)}
-          className="w-full sm:w-96 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-[#00BAF2] focus:outline-none"
-        >
-          {suppliers.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} ({s.gstin}) — {s.upi_vpa}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {mode === "preset" && (
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div
-            onClick={() => setPresetId("ramesh_festival")}
-            className={`p-4 rounded-xl border-2 cursor-pointer transition ${
-              presetId === "ramesh_festival" ? "border-[#00BAF2] bg-sky-50/50" : "border-slate-200 hover:border-slate-300"
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-900">Ramesh Festival Kirana Order</span>
-              <span className="text-xs font-bold bg-[#002970] text-white px-2 py-0.5 rounded-full">₹35,000</span>
-            </div>
-            <p className="text-xs text-slate-600 mt-1.5">
-              4 SKU groups: Dal & Rice (₹12k), Sunflower Oil (₹10k), Biscuits/Tea (₹6k), Festival Dry Fruits (₹7k).
-            </p>
-          </div>
-
-          <div
-            onClick={() => setPresetId("kirana_weekly")}
-            className={`p-4 rounded-xl border-2 cursor-pointer transition ${
-              presetId === "kirana_weekly" ? "border-[#00BAF2] bg-sky-50/50" : "border-slate-200 hover:border-slate-300"
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-slate-900">Weekly Grocery Restock</span>
-              <span className="text-xs font-bold bg-[#002970] text-white px-2 py-0.5 rounded-full">₹26,900</span>
-            </div>
-            <p className="text-xs text-slate-600 mt-1.5">
-              3 SKU groups: Atta 50kg (₹12.8k), Detergents (₹6.6k), Cold Drinks (₹7.5k).
-            </p>
-          </div>
-        </div>
-      )}
-
-      {mode === "invoice" && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-              Invoice Line Items (Item | Qty | Unit Price) or Bill Photo
+      {/* Main Input Surface */}
+      <div className="sb-surface p-5 sm:p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex-1 max-w-lg space-y-1.5">
+            <label htmlFor="supplier-select" className="block text-xs uppercase tracking-wider text-slatebrand font-medium">
+              Verified supplier
             </label>
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer hover:bg-emerald-100 transition">
-                <Camera className="w-3.5 h-3.5" />
-                Scan Bill Photo (AI Vision)
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) => handleImageUpload(e.target.files?.[0])}
-                />
-              </label>
-              <label className="flex items-center gap-1.5 text-xs font-semibold text-[#002970] cursor-pointer hover:underline">
-                <Upload className="w-3.5 h-3.5" />
-                Upload .txt/.csv
-                <input
-                  type="file"
-                  accept=".txt,.csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    file.text().then(setRawText);
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-          <textarea
-            rows={5}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm font-mono focus:ring-2 focus:ring-[#00BAF2] focus:outline-none"
-          />
-        </div>
-      )}
-
-      {mode === "voice" && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-3">
             <select
-              value={language}
-              onChange={(e) => {
-                setLanguage(e.target.value);
-                setVoiceText(VOICE_PRESETS[e.target.value] || VOICE_PRESETS.hi);
-              }}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              id="supplier-select"
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+              className="sb-input w-full px-3 text-sm"
             >
-              <option value="hi">Hindi (हिन्दी)</option>
-              <option value="mr">Marathi (मराठी)</option>
-              <option value="ta">Tamil / English</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.gstin}) — {s.upi_vpa}
+                </option>
+              ))}
             </select>
+          </div>
+
+          {recentOrder && (
             <button
               type="button"
-              onClick={handleVoiceRecord}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
-                listening ? "bg-rose-600 text-white animate-pulse" : "bg-sky-100 text-[#002970] hover:bg-sky-200"
-              }`}
+              className="text-xs font-semibold text-ink underline hover:text-slatebrand min-h-[44px] text-left"
+              onClick={() => {
+                setMode("invoice");
+                setSupplierId(recentOrder.supplier_id);
+                setRawText(recentOrder.items.map((i) => `${i.name} | ${i.qty} | ${i.unit_price}`).join("\n"));
+              }}
             >
-              <Mic className="w-4 h-4" />
-              {listening ? "Listening..." : "Speak Order (or Load Preset)"}
+              Reuse items from {recentOrder.order_id}
             </button>
-          </div>
-          <textarea
-            rows={3}
-            value={voiceText}
-            onChange={(e) => setVoiceText(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm focus:ring-2 focus:ring-[#00BAF2] focus:outline-none"
-          />
+          )}
         </div>
-      )}
 
-      {error && <p className="text-sm text-rose-600 font-medium">{error}</p>}
+        {mode === "preset" && (
+          <div className="grid sm:grid-cols-2 gap-4">
+            {[
+              {
+                id: "ramesh_festival",
+                title: "Festival Kirana Order",
+                total: 35000,
+                summary: "Dal & Rice (₹12,000), Sunflower Oil (₹10,000), Biscuits & Tea (₹6,000), Dry Fruits (₹7,000).",
+              },
+              {
+                id: "kirana_weekly",
+                title: "Weekly Grocery Restock",
+                total: 26900,
+                summary: "Atta 50kg (₹12,800), Detergents (₹6,600), Cold Drinks (₹7,500).",
+              },
+            ].map((p) => {
+              const selected = presetId === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setPresetId(p.id)}
+                  className={`text-left p-4 rounded-[4px] border transition ${
+                    selected
+                      ? "bg-mint/50 border-ink border-l-4"
+                      : "bg-surface border-rule hover:border-slatebrand"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-semibold text-ink">{p.title}</span>
+                    <span className="text-sm font-semibold tabular-nums text-ink">{formatINR(p.total)}</span>
+                  </div>
+                  <p className="text-xs text-slatebrand mt-2 leading-relaxed">{p.summary}</p>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-      <div className="flex justify-end">
-        <button
-          type="submit"
-          disabled={loading}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#002970] text-white font-semibold hover:bg-blue-900 transition disabled:opacity-60"
-        >
-          {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          Extract Items & Check Anomalies →
-        </button>
+        {mode === "invoice" && (
+          <div className="space-y-4">
+            <div className="p-4 border border-dashed border-slatebrand rounded-[4px] bg-paper flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slatebrand space-y-0.5">
+                <p className="font-semibold text-ink">Upload invoice photo or line-item file</p>
+                <p>Accepts JPEG/PNG/WEBP (max 5 MB) or .txt/.csv</p>
+                {selectedFile && <p className="text-ink font-medium">Selected: {selectedFile}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                <label className="sb-btn-secondary px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                  Scan photo
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={(e) => handleImageUpload(e.target.files?.[0])}
+                  />
+                </label>
+                <label className="sb-btn-secondary px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                  Load .txt/.csv
+                  <input
+                    type="file"
+                    accept=".txt,.csv"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setSelectedFile(file.name);
+                      file.text().then(setRawText);
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="invoice-text" className="block text-xs uppercase tracking-wider text-slatebrand font-medium">
+                Line items (Item | Qty | Unit Price)
+              </label>
+              <textarea
+                id="invoice-text"
+                rows={5}
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                className="sb-input w-full p-3 text-sm tabular-nums leading-relaxed"
+              />
+            </div>
+          </div>
+        )}
+
+        {mode === "voice" && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <label htmlFor="voice-lang" className="sr-only">
+                Voice language
+              </label>
+              <select
+                id="voice-lang"
+                value={language}
+                onChange={(e) => {
+                  setLanguage(e.target.value);
+                  setVoiceText(VOICE_PRESETS[e.target.value] || VOICE_PRESETS.hi);
+                }}
+                className="sb-input px-3 text-sm"
+              >
+                <option value="hi">Hindi (हिन्दी)</option>
+                <option value="mr">Marathi (मराठी)</option>
+                <option value="ta">Tamil / English</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleVoiceRecord}
+                className={`${listening ? "sb-btn-primary" : "sb-btn-secondary"} px-4 text-xs font-semibold inline-flex items-center gap-2`}
+              >
+                {listening ? <Square className="w-3.5 h-3.5" aria-hidden="true" /> : <Mic className="w-3.5 h-3.5" aria-hidden="true" />}
+                {listening ? "Stop recording" : "Speak order"}
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="voice-transcript" className="block text-xs uppercase tracking-wider text-slatebrand font-medium">
+                Order transcript
+              </label>
+              <textarea
+                id="voice-transcript"
+                rows={3}
+                value={voiceText}
+                onChange={(e) => setVoiceText(e.target.value)}
+                className="sb-input w-full p-3 text-sm leading-relaxed"
+              />
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="sb-alert p-3 text-xs font-medium">
+            {error}
+          </p>
+        )}
+
+        <div className="flex justify-end pt-2 border-t border-rule">
+          <button
+            type="submit"
+            disabled={loading}
+            className="sb-btn-primary px-6 text-sm font-semibold inline-flex items-center gap-2"
+          >
+            {loading && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+            {loading ? "Extracting items..." : "Review order items"}
+          </button>
+        </div>
       </div>
     </form>
   );

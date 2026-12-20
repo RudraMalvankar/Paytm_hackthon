@@ -1,0 +1,109 @@
+{
+  "meta": {
+    "title": "Paytm StockBridge AI — Product Launch Film",
+    "durationSec": 47.5,
+    "fps": 30,
+    "width": 1920,
+    "height": 1080,
+    "narrativeStructure": "problem-solution",
+    "aestheticDirection": "Midnight Fintech Precision",
+    "fonts": {
+      "display": { "family": "Plus Jakarta Sans", "weights": ["700", "800"] },
+      "body": { "family": "Plus Jakarta Sans", "weights": ["500", "600"] },
+      "mono": { "family": "JetBrains Mono", "weights": ["500", "700"] }
+    },
+    "colors": {
+      "background": "#06132E",
+      "surface": "#0D214D",
+      "primary": "#FFFFFF",
+      "muted": "#94A3B8",
+      "accent": "#00BAF2",
+      "highlight": "#10B981"
+    }
+  },
+  "voice": {
+    "enabled": true,
+    "gender": "male",
+    "age": "young adult",
+    "tone": ["authoritative", "confident", "clear"],
+    "accent": "Indian English (en-IN-PrabhatNeural)",
+    "pace": "moderate"
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "act": "hook",
+      "startSec": 0,
+      "durationSec": 9.5,
+      "purpose": "Establish Ramesh's kirana working capital gap and why traditional lending fails.",
+      "emotionalBeat": "Tension and empathy for small merchants",
+      "voiceover": "Small kirana merchants lose festival sales when they lack working capital. Traditional loans reject them or push unnecessary debt.",
+      "layout": "Asymmetric upper-third headline on left; 3-card staggered cascade along lower third.",
+      "elements": "Eyebrow tag, display headline, 3 glassmorphic metric cards (₹35k, ₹10k, ₹25k), contrast warning line.",
+      "animation": "Headline enters with opacity 0->1, translateY 40->0, blur 10->0 over 0.5s; 3 cards cascade with 180ms stagger, scale 0.92->1 + translateX 50->0 + blur 8->0; diagonal light sweep at 2.2s; compound exit (opacity+scale+blur) over final 0.4s.",
+      "camera": "Slow ambient background drift + subtle 1->1.02 scale breath.",
+      "lighting": "Radial cyan spotlight behind ₹25,000 gap card.",
+      "transitionOut": "Compound scale-down + blur out into Product Reveal."
+    },
+    {
+      "id": "reveal",
+      "act": "reveal",
+      "startSec": 9.5,
+      "durationSec": 12.5,
+      "purpose": "Introduce Paytm StockBridge AI with real UI screens for invoice/voice OCR and 60-day QR pulse.",
+      "emotionalBeat": "Clarity and relief",
+      "voiceover": "Meet Paytm StockBridge AI. Upload an invoice or speak in your language. With consent, AI analyses sixty days of Paytm UPI QR inflows.",
+      "layout": "Browser device frame anchored left-center (64% width); 2 spec callout cards anchored right rail.",
+      "elements": "Browser frame cycling ui-step1.png -> ui-step2.png, 2 callout cards (Invoice & Voice, 60-Day QR Pulse).",
+      "animation": "Browser frame springs in with 3D perspective tilt 4deg->0deg + scale 0.92->1 + blur 8->0; at 6.0s smooth cross-slide transitions to ui-step2.png; callouts enter from right with 200ms stagger.",
+      "camera": "Subtle Ken Burns zoom 1.0->1.04 on browser frame.",
+      "lighting": "Soft cyan rim glow around browser bezel + moving light sweep.",
+      "transitionOut": "Directional slide-left exit into Safe Order Optimisation."
+    },
+    {
+      "id": "optimiser",
+      "act": "optimiser",
+      "startSec": 22.0,
+      "durationSec": 10.5,
+      "purpose": "Demonstrate the core innovation: Safe Order Optimisation saving ₹7,000 (28% less borrowing).",
+      "emotionalBeat": "Aha moment and empowerment",
+      "voiceover": "Instead of rejecting twenty-five thousand rupees, Safe Order Optimisation rebuilds the order to an eighteen-thousand-rupee safe limit—saving twenty-eight percent.",
+      "layout": "Left column animated SKU bar chart; right column live ui-step3.png screen; top-right emerald savings badge.",
+      "elements": "4 animated SKU comparison bars (12k->12k, 10k->10k, 6k->4k, 7k->2k), ui-step3.png frame, savings pill.",
+      "animation": "Bars grow left-to-right with expo easing & 150ms stagger; savings badge springs with overshoot at 1.2s; ui-step3.png glides in from right with blur->sharp.",
+      "camera": "Static anchor with pulsing emerald glow orb behind savings pill.",
+      "lighting": "Emerald highlight spotlight on Saved ₹7,000 badge.",
+      "transitionOut": "Compound zoom-through exit into Lender & Payout."
+    },
+    {
+      "id": "lender",
+      "act": "lender",
+      "startSec": 32.5,
+      "durationSec": 9.0,
+      "purpose": "Prove end-to-end execution: Bank/NBFC KFS approval, direct supplier payout, daily QR repayment.",
+      "emotionalBeat": "Trust and institutional credibility",
+      "voiceover": "Lenders approve with a transparent Key Fact Statement, pay verified suppliers directly, and align repayment to daily QR sales.",
+      "layout": "Center-left browser frame with ui-lender.png; 3 floating KFS/UTR/Repay chips fanned on right.",
+      "elements": "ui-lender.png inside dark glass bezel, 3 fanned compliance chips (KFS Issued, Direct Supplier UTR, Daily QR Auto-Deduct).",
+      "animation": "Browser frame glides up with subtle Ken Burns pan; 3 chips fan out from stacked origin with 140ms stagger and 4deg->0deg rotation.",
+      "camera": "Slow pan across lender dashboard.",
+      "lighting": "Cool blue-emerald dual glow orbs.",
+      "transitionOut": "Blur + scale-down into End Card."
+    },
+    {
+      "id": "close",
+      "act": "close",
+      "startSec": 41.5,
+      "durationSec": 6.0,
+      "purpose": "Brand lockup and core claim.",
+      "emotionalBeat": "Confidence and lasting impression",
+      "voiceover": "Paytm StockBridge AI. Finance the need, not unnecessary debt.",
+      "layout": "Centered hero lockup with expanding shockwave ring.",
+      "elements": "Expanding cyan ring, SB emblem, Paytm StockBridge AI wordmark, tagline, Team TheNextBigThing credit.",
+      "animation": "Shockwave ring expands 0.3->2.2 with opacity 0.8->0; SB emblem pops with spring overshoot; wordmark and tagline enter with blur->sharp + slideY.",
+      "camera": "Steady hold with ambient particle drift.",
+      "lighting": "Central radial cyan bloom behind emblem.",
+      "transitionOut": "Hold cleanly to 47.5s."
+    }
+  ]
+}

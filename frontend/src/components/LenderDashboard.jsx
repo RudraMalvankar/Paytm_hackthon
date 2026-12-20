@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Building2, CheckCircle2, FileCheck2, IndianRupee, Loader2, Send, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { api } from "../api";
+import { formatINR } from "../utils/format";
 
 export default function LenderDashboard() {
   const [apps, setApps] = useState([]);
@@ -93,286 +94,377 @@ export default function LenderDashboard() {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl p-12 text-center border border-slate-200">
-        <Loader2 className="w-8 h-8 animate-spin text-[#00BAF2] mx-auto" />
-        <p className="text-sm text-slate-600 mt-2">Loading Lender Review Queue...</p>
+      <div role="status" className="sb-surface p-12 text-center space-y-2">
+        <Loader2 className="w-6 h-6 animate-spin text-ink mx-auto" aria-hidden="true" />
+        <p className="text-sm text-slatebrand">Loading lender queue...</p>
       </div>
     );
   }
 
   return (
-    <div className="grid lg:grid-cols-3 gap-6">
-      {/* Left: Applications Queue */}
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-bold text-slate-900 flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-[#002970]" />
-            NBFC Credit Queue ({apps.length})
-          </h2>
-        </div>
-
-        <div className="space-y-2.5">
-          {apps.map((app) => (
-            <button
-              key={app.id}
-              onClick={() => handleSelectApp(app)}
-              className={`w-full text-left p-3.5 rounded-xl border transition ${
-                selectedApp?.id === app.id
-                  ? "border-[#00BAF2] bg-sky-50/50"
-                  : "border-slate-200 hover:border-slate-300"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-[#002970]">{app.id}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                    app.status === "DISBURSED"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : app.status === "REJECTED"
-                      ? "bg-rose-50 text-rose-700"
-                      : "bg-amber-50 text-amber-700"
-                  }`}
-                >
-                  {app.status.replace(/_/g, " ")}
-                </span>
-              </div>
-              <p className="font-semibold text-sm text-slate-900 mt-1">{app.merchant_name} — {app.business_name}</p>
-              <div className="flex justify-between text-xs text-slate-500 mt-1">
-                <span>Optimised Loan: ₹{app.optimised_loan.toLocaleString()}</span>
-                <span className="text-emerald-700 font-medium">Saved ₹{app.savings_amount.toLocaleString()}</span>
-              </div>
-            </button>
-          ))}
-        </div>
-
-        {/* Direct Supplier Payouts */}
-        <div className="pt-3 border-t border-slate-200 space-y-2">
-          <h3 className="text-xs font-bold uppercase text-slate-500 tracking-wider">Recent Supplier Payouts</h3>
-          {payouts.map((p) => (
-            <div key={p.id} className="p-2.5 rounded-xl bg-slate-50 text-xs space-y-0.5">
-              <div className="flex justify-between font-semibold text-slate-800">
-                <span>{p.beneficiary_type === "merchant" ? "Merchant business expense" : p.supplier_name}</span>
-                <span>₹{p.amount.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between text-slate-500 font-mono text-[11px]">
-                <span>{p.utr_reference}</span>
-                <span className="text-emerald-700 font-sans font-semibold">{p.status}</span>
-              </div>
-            </div>
-          ))}
-        </div>
+    <div className="space-y-6">
+      <div className="border-b border-ink pb-4 space-y-1">
+        <h2 className="text-2xl sm:text-[28px] font-semibold text-ink">Lender credit queue</h2>
+        <p className="text-xs sm:text-sm text-slatebrand">
+          Simulated NBFC review — {apps.length} application(s) · {payouts.length} payout(s)
+        </p>
       </div>
 
-      {/* Right: Application Detail, KFS, Decision, Repayment */}
-      {selectedApp && (
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xl font-bold text-slate-900">{selectedApp.business_name}</h3>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
-                    KYC: {selectedApp.kyc_status}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  {selectedApp.product_type === "business_expense" ? <>{selectedApp.purpose} · {selectedApp.requested_tenure} days · {selectedApp.evidence}</> : <>Invoice {selectedApp.invoice_number} · {selectedApp.supplier_name} ({selectedApp.supplier_upi})</>}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-slate-500">Optimised Loan Request</p>
-                <p className="text-2xl font-bold text-[#002970]">₹{selectedApp.optimised_loan.toLocaleString()}</p>
-                <p className="text-[11px] text-emerald-700 font-medium">
-                  Down from ₹{selectedApp.requested_loan.toLocaleString()} (Saved ₹{selectedApp.savings_amount.toLocaleString()})
-                </p>
-              </div>
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        {/* Left Queue */}
+        <div className="lg:col-span-4 space-y-6">
+          <section aria-label="Applications queue" className="sb-surface overflow-hidden">
+            <div className="px-4 py-3 bg-paper border-b border-rule text-xs uppercase tracking-wider font-medium text-slatebrand">
+              Applications ({apps.length})
             </div>
-
-            {/* Fraud & Anomaly Signals Card */}
-            <div className={`rounded-xl p-3.5 border space-y-1.5 ${selectedApp.anomalies?.length > 0 ? "bg-amber-50 border-amber-200" : "bg-emerald-50/50 border-emerald-200"}`}>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Fraud &amp; Anomaly Signals ({selectedApp.anomalies?.length || 0})
-              </p>
-              {selectedApp.anomalies?.length > 0 ? (
-                selectedApp.anomalies.map((a, i) => (
-                  <div key={i} className="flex items-center gap-2 text-xs text-amber-800 font-medium">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>[{a.code} • {a.severity.toUpperCase()}] {a.message}</span>
-                  </div>
-                ))
+            <div className="divide-y divide-rule">
+              {apps.length === 0 ? (
+                <p className="p-4 text-xs text-slatebrand">No applications submitted yet.</p>
               ) : (
-                <p className="text-xs text-emerald-700 font-medium">
-                  No duplicate invoices, unverified suppliers, or SKU concentration anomalies detected.
-                </p>
+                apps.map((app) => {
+                  const selected = selectedApp?.id === app.id;
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => handleSelectApp(app)}
+                      className={`w-full text-left px-4 py-3.5 transition ${
+                        selected ? "bg-mint/60 border-l-4 border-l-ink" : "hover:bg-paper"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-ink">{app.id}</span>
+                        <span className="uppercase tracking-wider text-slatebrand font-medium">
+                          {app.status.replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <p className="text-sm font-semibold text-ink mt-1 truncate">
+                        {app.business_name}
+                      </p>
+                      <div className="flex justify-between gap-2 text-xs text-slatebrand mt-1 tabular-nums">
+                        <span>{formatINR(app.optimised_loan)}</span>
+                        <span>Saved {formatINR(app.savings_amount)}</span>
+                      </div>
+                    </button>
+                  );
+                })
               )}
             </div>
+          </section>
 
-            <div className="bg-slate-50 rounded-xl p-4 space-y-1.5">
-              <p className="text-xs font-bold uppercase text-slate-500">AI Underwriting Summary</p>
-              {reasoning && <p className="text-xs text-[#002970] font-semibold">{reasoning}</p>}
-              {selectedApp.explanations.map((ex, i) => (
-                <p key={i} className="text-xs text-slate-700">• {ex}</p>
-              ))}
+          <section aria-label="Recent payouts" className="sb-surface overflow-hidden">
+            <div className="px-4 py-3 bg-paper border-b border-rule text-xs uppercase tracking-wider font-medium text-slatebrand">
+              Simulated payouts ({payouts.length})
             </div>
+            <div className="divide-y divide-rule text-xs">
+              {payouts.length === 0 ? (
+                <p className="p-4 text-slatebrand">No simulated payouts recorded.</p>
+              ) : (
+                payouts.map((p) => (
+                  <div key={p.id} className="px-4 py-3 space-y-0.5">
+                    <div className="flex justify-between gap-2 font-medium text-ink">
+                      <span className="truncate">
+                        {p.beneficiary_type === "merchant" ? "Business expense" : p.supplier_name}
+                      </span>
+                      <span className="tabular-nums shrink-0">{formatINR(p.amount)}</span>
+                    </div>
+                    <div className="flex justify-between gap-2 text-[11px] text-slatebrand">
+                      <span className="truncate">{p.utr_reference}</span>
+                      <span>{p.status}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        </div>
 
-            {/* Step 7: Lender Decision Controls */}
-            {selectedApp.status === "PENDING_LENDER_REVIEW" && (
-              <div className="border-t border-slate-200 pt-4 space-y-3">
-                <h4 className="text-sm font-bold text-slate-900">Step 7: Bank/NBFC Credit Decision</h4>
-                <div className="grid sm:grid-cols-3 gap-3">
-                  <input
-                    type="number"
-                    placeholder="Adjust loan amount (₹)"
-                    value={adjustAmount}
-                    onChange={(e) => setAdjustAmount(e.target.value)}
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                  <select
-                    value={tenureDays}
-                    onChange={(e) => setTenureDays(e.target.value)}
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
-                  >
-                    <option value="">Auto Surplus-Safe Tenure</option>
-                    <option value="30">30 Days</option>
-                    <option value="45">45 Days</option>
-                    <option value="60">60 Days</option>
-                  </select>
-                  <input
-                    type="text"
-                    placeholder="Policy notes (optional)"
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
+        {/* Right Detail Panel */}
+        {selectedApp && (
+          <div className="lg:col-span-8 space-y-6 min-w-0">
+            <section className="sb-surface p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-ink pb-4">
+                <div className="space-y-1 min-w-0 flex-1">
+                  <h3 className="text-xl font-semibold text-ink">{selectedApp.business_name}</h3>
+                  <p className="text-xs text-slatebrand">
+                    {selectedApp.merchant_name} · KYC: {selectedApp.kyc_status.replace(/_/g, " ")}
+                  </p>
+                  <p className="text-xs text-slatebrand">
+                    {selectedApp.product_type === "business_expense"
+                      ? `${selectedApp.purpose} · ${selectedApp.requested_tenure} days · ${selectedApp.evidence}`
+                      : `Invoice ${selectedApp.invoice_number} · ${selectedApp.supplier_name} (${selectedApp.supplier_upi})`}
+                  </p>
                 </div>
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    onClick={() => handleDecision("APPROVE")}
-                    disabled={acting}
-                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Approve terms for merchant acceptance
-                  </button>
-                  <button
-                    onClick={() => handleDecision("ADJUST")}
-                    disabled={acting || !adjustAmount}
-                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#002970] text-white text-sm font-semibold hover:bg-blue-900 transition"
-                  >
-                    <Send className="w-4 h-4" />
-                    Adjust & Approve
-                  </button>
-                  <button
-                    onClick={() => handleDecision("REJECT")}
-                    disabled={acting}
-                    className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 transition"
-                  >
-                    <XCircle className="w-4 h-4" />
-                    Reject
-                  </button>
+                <div className="text-left sm:text-right shrink-0">
+                  <p className="text-xs uppercase tracking-wider text-slatebrand">Loan request</p>
+                  <p className="text-[28px] font-semibold text-ink tabular-nums leading-tight">
+                    {formatINR(selectedApp.optimised_loan)}
+                  </p>
+                  <p className="text-xs text-slatebrand tabular-nums">
+                    From {formatINR(selectedApp.requested_loan)} (saved {formatINR(selectedApp.savings_amount)})
+                  </p>
                 </div>
               </div>
-            )}
 
-            {/* Key Fact Statement (KFS) */}
-            {selectedApp.kfs && (
-              <div className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-4 space-y-2">
-                <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-                  <FileCheck2 className="w-4 h-4" />
-                  Key Fact Statement (KFS) — {selectedApp.kfs.lender_name}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div>
-                    <span className="text-slate-500 block">Sanctioned</span>
-                    <strong>₹{selectedApp.kfs.sanctioned_amount.toLocaleString()}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Tenure / Rate</span>
-                    <strong>{selectedApp.kfs.tenure_days}d @ {selectedApp.kfs.interest_rate_annual_pct}% p.a.</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Total Repayable</span>
-                    <strong>₹{selectedApp.kfs.total_repayable.toLocaleString()}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Projected Sales-Linked</span>
-                    <strong className="text-[#002970]">
-                      {selectedApp.kfs.daily_qr_deduction_pct
-                        ? `${selectedApp.kfs.daily_qr_deduction_pct}% of daily QR (~₹${selectedApp.kfs.avg_daily_qr_deduction}/d)`
-                        : `₹${selectedApp.kfs.daily_qr_deduction}/day`}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Effective / Nominal APR</span>
-                    <strong className="text-[#002970]">
-                      {selectedApp.kfs.apr_effective_pct ?? selectedApp.kfs.apr_pct}% eff.
-                      {selectedApp.kfs.apr_nominal_pct ? ` / ${selectedApp.kfs.apr_nominal_pct}% nom.` : ""}
-                    </strong>
-                  </div>
-                </div>
-                {selectedApp.kfs.cooling_off_policy && (
-                  <p className="text-[11px] text-slate-600 pt-1">{selectedApp.kfs.cooling_off_policy}</p>
+              {/* Anomaly Signals */}
+              <div className={selectedApp.anomalies?.length > 0 ? "sb-alert p-4 space-y-1.5" : "p-4 bg-paper border border-rule rounded-[4px]"}>
+                <p className="text-xs uppercase tracking-wider font-semibold text-ink">
+                  Anomaly signals ({selectedApp.anomalies?.length || 0})
+                </p>
+                {selectedApp.anomalies?.length > 0 ? (
+                  selectedApp.anomalies.map((a, i) => (
+                    <div key={i} className="flex items-start gap-2 text-xs text-ink">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>
+                        [{a.code} · {a.severity.toUpperCase()}] {a.message}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-xs text-slatebrand mt-1">
+                    No duplicate invoices, unverified suppliers, or concentration anomalies detected.
+                  </p>
                 )}
               </div>
+
+              {/* Underwriting Notes */}
+              <div className="bg-paper border border-rule rounded-[4px] p-4 space-y-1.5">
+                <p className="text-xs uppercase tracking-wider font-semibold text-slatebrand">
+                  Underwriting summary
+                </p>
+                {reasoning && <p className="text-sm font-medium text-ink">{reasoning}</p>}
+                {selectedApp.explanations.map((ex, i) => (
+                  <p key={i} className="text-xs text-slatebrand leading-relaxed">
+                    — {ex}
+                  </p>
+                ))}
+              </div>
+
+              {/* Submitted Bill / Order Line Items & Document Checklist */}
+              <div className="grid sm:grid-cols-12 gap-4">
+                <div className="sm:col-span-8 border border-rule rounded-[4px] overflow-hidden">
+                  <div className="px-3.5 py-2 bg-paper border-b border-rule text-xs uppercase tracking-wider font-semibold text-slatebrand">
+                    Supplier bill / order items ({selectedApp.invoice_number || "N/A"})
+                  </div>
+                  {(selectedApp.optimised_items || selectedApp.items || []).length > 0 ? (
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-surface border-b border-rule text-slatebrand">
+                        <tr>
+                          <th className="py-2 px-3.5 font-medium">Item</th>
+                          <th className="py-2 px-2 font-medium text-right">Qty</th>
+                          <th className="py-2 px-3.5 font-medium text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rule">
+                        {(selectedApp.optimised_items || selectedApp.items || []).map((it, idx) => (
+                          <tr key={it.id || idx}>
+                            <td className="py-2 px-3.5 font-medium text-ink">{it.name}</td>
+                            <td className="py-2 px-2 text-right tabular-nums text-slatebrand">
+                              {it.optimised_qty ?? it.qty ?? "—"}
+                            </td>
+                            <td className="py-2 px-3.5 text-right tabular-nums font-medium text-ink">
+                              {formatINR(it.optimised_total ?? it.total ?? 0)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <p className="p-3.5 text-xs text-slatebrand">
+                      {selectedApp.evidence || "Non-inventory business expense request (no supplier bill required)."}
+                    </p>
+                  )}
+                </div>
+
+                <div className="sm:col-span-4 bg-paper border border-rule rounded-[4px] p-3.5 space-y-2 text-xs">
+                  <p className="uppercase tracking-wider font-semibold text-slatebrand">
+                    Documents (&lt; ₹50k)
+                  </p>
+                  <ul className="space-y-1.5 text-ink">
+                    <li>✓ PAN &amp; Aadhaar e-KYC ({selectedApp.kyc_status === "VERIFIED" ? "OK" : "Pending"})</li>
+                    <li>✓ Settlement bank linked</li>
+                    <li>✓ 60-day QR consent active</li>
+                    <li>✓ {selectedApp.invoice_number ? `Bill ${selectedApp.invoice_number}` : "Expense note attached"}</li>
+                  </ul>
+                </div>
+              </div>
+
+              {/* Decision Controls */}
+              {selectedApp.status === "PENDING_LENDER_REVIEW" && (
+                <div className="border-t border-rule pt-5 space-y-4">
+                  <h4 className="text-sm font-semibold text-ink">Credit decision</h4>
+                  <div className="grid sm:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor="adjust-loan" className="text-[11px] uppercase tracking-wider text-slatebrand">
+                        Adjusted amount (₹)
+                      </label>
+                      <input
+                        id="adjust-loan"
+                        type="number"
+                        value={adjustAmount}
+                        onChange={(e) => setAdjustAmount(e.target.value)}
+                        className="sb-input w-full px-3 text-sm tabular-nums text-right"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="decision-tenure" className="text-[11px] uppercase tracking-wider text-slatebrand">
+                        Tenure
+                      </label>
+                      <select
+                        id="decision-tenure"
+                        value={tenureDays}
+                        onChange={(e) => setTenureDays(e.target.value)}
+                        className="sb-input w-full px-3 text-sm"
+                      >
+                        <option value="">Auto safe tenure</option>
+                        <option value="30">30 days</option>
+                        <option value="45">45 days</option>
+                        <option value="60">60 days</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="policy-notes" className="text-[11px] uppercase tracking-wider text-slatebrand">
+                        Notes (optional)
+                      </label>
+                      <input
+                        id="policy-notes"
+                        type="text"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        className="sb-input w-full px-3 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleDecision("APPROVE")}
+                      disabled={acting}
+                      className="sb-btn-primary px-5 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                      Approve terms
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecision("ADJUST")}
+                      disabled={acting || !adjustAmount}
+                      className="sb-btn-secondary px-5 text-xs font-semibold"
+                    >
+                      Adjust &amp; approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecision("REJECT")}
+                      disabled={acting}
+                      className="sb-btn-secondary px-5 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <XCircle className="w-4 h-4" aria-hidden="true" />
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* KFS Summary */}
+              {selectedApp.kfs && (
+                <div className="sb-summary p-5 space-y-3">
+                  <p className="text-xs uppercase tracking-wider text-slatebrand font-semibold">
+                    Key Facts Statement — {selectedApp.kfs.lender_name}
+                  </p>
+                  <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+                    <div>
+                      <dt className="text-slatebrand">Sanctioned</dt>
+                      <dd className="text-sm font-semibold text-ink tabular-nums">
+                        {formatINR(selectedApp.kfs.sanctioned_amount)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slatebrand">Tenure / rate</dt>
+                      <dd className="text-sm font-semibold text-ink tabular-nums">
+                        {selectedApp.kfs.tenure_days}d @ {selectedApp.kfs.interest_rate_annual_pct}%
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slatebrand">Total repayable</dt>
+                      <dd className="text-sm font-semibold text-ink tabular-nums">
+                        {formatINR(selectedApp.kfs.total_repayable)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slatebrand">Sales-linked deduction</dt>
+                      <dd className="font-semibold text-ink tabular-nums">
+                        {selectedApp.kfs.daily_qr_deduction_pct
+                          ? `${selectedApp.kfs.daily_qr_deduction_pct}% (~${formatINR(selectedApp.kfs.avg_daily_qr_deduction)}/d)`
+                          : `${formatINR(selectedApp.kfs.daily_qr_deduction)}/d`}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-slatebrand">Effective / nominal APR</dt>
+                      <dd className="font-semibold text-ink tabular-nums">
+                        {selectedApp.kfs.apr_effective_pct ?? selectedApp.kfs.apr_pct}%
+                        {selectedApp.kfs.apr_nominal_pct ? ` / ${selectedApp.kfs.apr_nominal_pct}%` : ""}
+                      </dd>
+                    </div>
+                  </dl>
+                  {selectedApp.kfs.cooling_off_policy && (
+                    <p className="text-[11px] text-slatebrand pt-1">{selectedApp.kfs.cooling_off_policy}</p>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* Repayment Monitor */}
+            {repayments.length > 0 && (
+              <section aria-label="Repayment monitor" className="sb-surface overflow-hidden">
+                <div className="px-5 py-4 border-b border-rule">
+                  <h3 className="text-base font-semibold text-ink">Repayment schedule</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-paper border-b border-rule uppercase tracking-wider text-slatebrand">
+                      <tr>
+                        <th className="py-2.5 px-4 font-medium">Due date</th>
+                        <th className="py-2.5 px-3 font-medium">Channel</th>
+                        <th className="py-2.5 px-3 font-medium text-right">Due</th>
+                        <th className="py-2.5 px-3 font-medium text-right">Paid</th>
+                        <th className="py-2.5 px-3 font-medium">Status</th>
+                        <th className="py-2.5 px-4 font-medium text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {repayments.map((r) => (
+                        <tr key={r.id}>
+                          <td className="py-2.5 px-4 tabular-nums text-ink">{r.due_date}</td>
+                          <td className="py-2.5 px-3 text-slatebrand">{r.channel}</td>
+                          <td className="py-2.5 px-3 text-right tabular-nums font-medium text-ink">
+                            {formatINR(r.amount_due)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right tabular-nums text-slatebrand">
+                            {formatINR(r.amount_paid)}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium text-ink">{r.status}</td>
+                          <td className="py-2.5 px-4 text-right">
+                            {r.status !== "PAID" && (
+                              <button
+                                type="button"
+                                onClick={() => handleSimulateRepay(r.id)}
+                                className="underline font-semibold text-ink hover:text-slatebrand"
+                              >
+                                Simulate settle
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             )}
           </div>
-
-          {/* Step 9: Daily Repayment Monitor */}
-          {repayments.length > 0 && (
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                  <IndianRupee className="w-5 h-5 text-[#00BAF2]" />
-                  Step 9: Daily Cash-Flow-Aligned QR Repayment Monitor
-                </h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="text-slate-500 uppercase bg-slate-50">
-                    <tr>
-                      <th className="py-2 px-3">Due Date</th>
-                      <th className="py-2 px-3">Channel</th>
-                      <th className="py-2 px-3">Due</th>
-                      <th className="py-2 px-3">Paid</th>
-                      <th className="py-2 px-3">Status</th>
-                      <th className="py-2 px-3 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {repayments.map((r) => (
-                      <tr key={r.id}>
-                        <td className="py-2 px-3 font-mono">{r.due_date}</td>
-                        <td className="py-2 px-3">{r.channel}</td>
-                        <td className="py-2 px-3 font-semibold">₹{r.amount_due}</td>
-                        <td className="py-2 px-3">₹{r.amount_paid}</td>
-                        <td className="py-2 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full font-bold ${
-                              r.status === "PAID" ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {r.status}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          {r.status !== "PAID" && (
-                            <button
-                              onClick={() => handleSimulateRepay(r.id)}
-                              className="px-2.5 py-1 rounded-lg bg-[#00BAF2] text-[#002970] font-semibold hover:bg-sky-400"
-                            >
-                              Simulate QR Settle
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

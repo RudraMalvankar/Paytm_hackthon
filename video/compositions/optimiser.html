@@ -1,0 +1,70 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: "Inter", sans-serif;
+      padding: 64px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .title {
+      font-family: "Montserrat", sans-serif;
+      font-size: 52px;
+      font-weight: 800;
+      color: #002970;
+    }
+    .savings-pill {
+      background: #002970;
+      color: #38d2ff;
+      font-family: "Montserrat", sans-serif;
+      font-size: 30px;
+      font-weight: 800;
+      padding: 14px 28px;
+      border-radius: 16px;
+    }
+    .screen-frame {
+      flex: 1;
+      background: #f8fafc;
+      border-radius: 22px;
+      padding: 12px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 24px 60px rgba(0, 41, 112, 0.12);
+      overflow: hidden;
+      height: 760px;
+    }
+    .screen-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      border-radius: 14px;
+      display: block;
+    }
+  </style>
+  <div id="root" data-composition-id="optimiser" data-width="1920" data-height="1080">
+    <div id="opt-head" class="clip" data-start="0.05" data-duration="10.4">
+      <div class="header-row">
+        <h2 class="title">Safe Order Optimisation</h2>
+        <div class="savings-pill">Saved ₹7,000 • 28% Less Debt</div>
+      </div>
+    </div>
+    <div id="opt-screen" class="clip screen-frame" data-start="0.3" data-duration="10.1">
+      <img src="assets/ui-step3.png" alt="Safe Order Optimisation Screen" />
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#opt-head", { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.05);
+    tl.fromTo("#opt-screen", { opacity: 0, scale: 0.96, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.3);
+    window.__timelines["optimiser"] = tl;
+  </script>
+</template>

@@ -81,6 +81,10 @@ export const api = {
   getReminders: (merchantId) => request(`/workflow/reminders/${encodeURIComponent(merchantId)}`),
   createReminder: (payload) =>
     request("/workflow/reminders", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
+  getRepaymentSummary: (merchantId) =>
+    request(`/workflow/merchants/${encodeURIComponent(merchantId)}/repayment-summary`),
+  getMerchantApplications: (merchantId) =>
+    request(`/workflow/merchants/${encodeURIComponent(merchantId)}/applications`),
   uploadQrCsv: (merchantId, csvText) =>
     request(`/workflow/merchants/${merchantId}/qr-upload`, { method: "POST", body: JSON.stringify({ csv_text: csvText }) }, "merchant"),
   confirmApplication: (payload) =>

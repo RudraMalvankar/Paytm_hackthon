@@ -4,12 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
-        paytm: {
-          navy: "#002970",
-          cyan: "#00BAF2",
-          dark: "#0F172A",
-          bg: "#F4F7FA",
-        },
+        ink: "#131B2B",
+        slatebrand: "#2F4A63",
+        bluebrand: "#5B91A3",
+        mint: "#CFEAE0",
+        paper: "#F7FAF8",
+        surface: "#FFFFFF",
+        rule: "#D5E0DC",
+      },
+      fontFamily: {
+        sans: ['"Roboto Mono"', '"Nirmala UI"', '"Kohinoor Devanagari"', '"Noto Sans Devanagari"', "ui-monospace", "monospace"],
+        mono: ['"Roboto Mono"', '"Nirmala UI"', '"Kohinoor Devanagari"', '"Noto Sans Devanagari"', "ui-monospace", "monospace"],
+      },
+      borderRadius: {
+        ledger: "6px",
       },
     },
   },

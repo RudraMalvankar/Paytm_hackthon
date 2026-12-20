@@ -1,0 +1,71 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f6f8fb;
+      color: #0f172a;
+      font-family: "Inter", sans-serif;
+      padding: 64px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .title {
+      font-family: "Montserrat", sans-serif;
+      font-size: 52px;
+      font-weight: 800;
+      color: #002970;
+    }
+    .pill {
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 700;
+      padding: 12px 24px;
+      border-radius: 16px;
+    }
+    .screen-frame {
+      flex: 1;
+      background: #ffffff;
+      border-radius: 22px;
+      padding: 12px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 24px 60px rgba(0, 41, 112, 0.12);
+      overflow: hidden;
+      height: 760px;
+    }
+    .screen-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      border-radius: 14px;
+      display: block;
+    }
+  </style>
+  <div id="root" data-composition-id="lender" data-width="1920" data-height="1080">
+    <div id="lend-head" class="clip" data-start="0.05" data-duration="8.9">
+      <div class="header-row">
+        <h2 class="title">Lender KFS, Direct Payout & QR Repay</h2>
+        <div class="pill">RBI-Aligned Partner Flow</div>
+      </div>
+    </div>
+    <div id="lend-screen" class="clip screen-frame" data-start="0.3" data-duration="8.6">
+      <img src="assets/ui-lender.png" alt="Lender Review Dashboard" />
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#lend-head", { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.05);
+    tl.fromTo("#lend-screen", { opacity: 0, scale: 0.96, y: 20 }, { opacity: 1, scale: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.3);
+    window.__timelines["lender"] = tl;
+  </script>
+</template>

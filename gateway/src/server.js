@@ -30,7 +30,10 @@ function createRateLimiter({ windowMs = 60_000, max = 120 } = {}) {
 export function createApp() {
   validateProductionConfig();
   const app = express();
-  const allowedOrigins = (process.env.ALLOWED_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173")
+  const allowedOrigins = (
+    process.env.ALLOWED_ORIGINS ||
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:4173,http://127.0.0.1:4173"
+  )
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -39,11 +42,21 @@ export function createApp() {
     cors({
       origin(origin, cb) {
         if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
-        return cb(new Error("Not allowed by CORS"));
+        return cb(new Error(`Not allowed by CORS: ${origin}`));
       },
       credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "Idempotency-Key",
+        "X-Actor-Role",
+        "X-Actor-Id",
+        "X-Internal-Token",
+      ],
     })
   );
+  app.options("*", cors());
   app.use(express.json({ limit: "10mb" }));
   app.use(
     createRateLimiter({

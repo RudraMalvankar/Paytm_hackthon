@@ -745,6 +745,83 @@ def create_reminder(payload: ReminderCreatePayload, request: Request) -> Dict[st
     return dict(row)
 
 
+@router.get("/merchants/{merchant_id}/repayment-summary")
+def merchant_repayment_summary(merchant_id: str, request: Request) -> Dict[str, Any]:
+    if request.headers.get("x-actor-role") == "merchant" and request.headers.get("x-actor-id") != merchant_id:
+        raise HTTPException(403, "Merchant ownership mismatch")
+    conn = get_connection()
+    app_row = conn.execute(
+        """
+        SELECT id, status, optimised_loan, kfs_json
+        FROM credit_applications
+        WHERE merchant_id = ?
+          AND status IN ('DISBURSED', 'SIMULATED_DISBURSED', 'REPAYING', 'CLOSED')
+        ORDER BY updated_at DESC
+        LIMIT 1
+        """,
+        (merchant_id,),
+    ).fetchone()
+    if not app_row:
+        conn.close()
+        return {"has_active_loan": False, "amount_repaid": 0.0, "remaining_balance": 0.0, "total_repayable": 0.0, "schedule": []}
+
+    rows = conn.execute(
+        "SELECT id, due_date, amount_due, amount_paid, status FROM repayments WHERE application_id = ? ORDER BY due_date ASC",
+        (app_row["id"],),
+    ).fetchall()
+    conn.close()
+
+    kfs = json.loads(app_row["kfs_json"]) if app_row["kfs_json"] else {}
+    schedule = [dict(r) for r in rows]
+    amount_repaid = round(sum(float(r["amount_paid"] or 0) for r in schedule), 2)
+    schedule_due_total = round(sum(float(r["amount_due"] or 0) for r in schedule), 2)
+    total_repayable = float(kfs.get("total_repayable") or schedule_due_total or app_row["optimised_loan"] or 0)
+    remaining_balance = round(max(0.0, total_repayable - amount_repaid), 2)
+    paid_count = sum(1 for r in schedule if r["status"] == "PAID")
+    upcoming = next((r for r in schedule if r["status"] != "PAID"), None)
+
+    return {
+        "has_active_loan": True,
+        "application_id": app_row["id"],
+        "status": app_row["status"],
+        "sanctioned_amount": float(kfs.get("sanctioned_amount") or app_row["optimised_loan"] or 0),
+        "total_repayable": total_repayable,
+        "amount_repaid": amount_repaid,
+        "remaining_balance": remaining_balance,
+        "paid_count": paid_count,
+        "total_count": len(schedule),
+        "next_due_date": upcoming["due_date"] if upcoming else None,
+        "next_due_amount": float(upcoming["amount_due"]) if upcoming else 0.0,
+        "schedule": schedule[:6],
+    }
+
+
+@router.get("/merchants/{merchant_id}/applications")
+def merchant_applications(merchant_id: str, request: Request) -> List[Dict[str, Any]]:
+    if request.headers.get("x-actor-role") == "merchant" and request.headers.get("x-actor-id") != merchant_id:
+        raise HTTPException(403, "Merchant ownership mismatch")
+    conn = get_connection()
+    rows = conn.execute(
+        """
+        SELECT id, merchant_id, invoice_number, product_type, purpose,
+               original_total, own_funds, requested_loan, optimised_total,
+               optimised_loan, savings_amount, status, kfs_json, created_at, updated_at
+        FROM credit_applications
+        WHERE merchant_id = ?
+        ORDER BY updated_at DESC
+        """,
+        (merchant_id,),
+    ).fetchall()
+    conn.close()
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        kfs_raw = d.pop("kfs_json", None)
+        d["kfs"] = json.loads(kfs_raw) if kfs_raw else None
+        out.append(d)
+    return out
+
+
 @router.post("/applications/{app_id}/cancel")
 @atomic_command
 def cancel_application(app_id: str, request: Request):

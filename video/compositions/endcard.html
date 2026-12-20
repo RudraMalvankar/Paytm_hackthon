@@ -1,0 +1,72 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, #00143d 0%, #002970 65%, #003d9e 100%);
+      color: #ffffff;
+      font-family: "Inter", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 28px;
+      padding: 100px 140px;
+    }
+    .logo-badge {
+      width: 120px;
+      height: 120px;
+      border-radius: 28px;
+      background: linear-gradient(135deg, #00baf2 0%, #0095d9 100%);
+      color: #001b4e;
+      font-family: "Montserrat", sans-serif;
+      font-size: 50px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 20px 50px rgba(0, 186, 242, 0.35);
+    }
+    .brand {
+      font-family: "Montserrat", sans-serif;
+      font-size: 74px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .tagline {
+      font-size: 38px;
+      font-weight: 600;
+      color: #38d2ff;
+    }
+    .team {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      color: #cbd5e1;
+      margin-top: 16px;
+      letter-spacing: 0.05em;
+    }
+  </style>
+  <div id="root" data-composition-id="endcard" data-width="1920" data-height="1080">
+    <div id="end-logo" class="clip" data-start="0.1" data-duration="4.3">
+      <div class="logo-badge">SB</div>
+    </div>
+    <div id="end-brand" class="clip" data-start="0.35" data-duration="4.05">
+      <div class="brand">Paytm StockBridge AI</div>
+    </div>
+    <div id="end-tag" class="clip" data-start="0.6" data-duration="3.8">
+      <div class="tagline">Finance the need, not unnecessary debt.</div>
+    </div>
+    <div id="end-team" class="clip" data-start="0.95" data-duration="3.45">
+      <div class="team">TEAM THENEXTBIGTHING • RUDRA, SWETA, BHOOMI • PS-3 CREDIT</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#end-logo", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.7)" }, 0.1);
+    tl.fromTo("#end-brand", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.35);
+    tl.fromTo("#end-tag", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.6);
+    tl.fromTo("#end-team", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0.95);
+    window.__timelines["endcard"] = tl;
+  </script>
+</template>

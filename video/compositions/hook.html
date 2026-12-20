@@ -1,0 +1,112 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, #00143d 0%, #002970 60%, #003d9e 100%);
+      color: #ffffff;
+      font-family: "Inter", sans-serif;
+      padding: 110px 140px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 40px;
+    }
+    .eyebrow {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: #38d2ff;
+      text-transform: uppercase;
+    }
+    .headline {
+      font-family: "Montserrat", sans-serif;
+      font-size: 76px;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      max-width: 1500px;
+    }
+    .headline span {
+      color: #00baf2;
+    }
+    .cards {
+      display: flex;
+      gap: 28px;
+    }
+    .card {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 22px;
+      padding: 32px 36px;
+    }
+    .card-gap {
+      background: rgba(0, 186, 242, 0.16);
+      border-color: rgba(56, 210, 255, 0.6);
+    }
+    .card-label {
+      font-size: 28px;
+      color: #cbd5e1;
+      font-weight: 500;
+      margin-bottom: 10px;
+    }
+    .card-val {
+      font-family: "Montserrat", sans-serif;
+      font-size: 58px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .card-gap .card-val {
+      color: #38d2ff;
+    }
+    .sub-note {
+      font-size: 30px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    .sub-note strong {
+      color: #f87171;
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div id="hook-eyebrow" class="clip" data-start="0.1" data-duration="9.3">
+      <div class="eyebrow">Persona: Ramesh • Kirana Store Owner</div>
+    </div>
+    <div id="hook-title" class="clip" data-start="0.3" data-duration="9.1">
+      <h1 class="headline">
+        Small merchants lose sales when they <span>cannot afford stock</span>.
+      </h1>
+    </div>
+    <div id="hook-cards" class="clip" data-start="1.6" data-duration="7.8">
+      <div class="cards">
+        <div class="card" id="c1">
+          <div class="card-label">Festival Stock Order</div>
+          <div class="card-val">₹35,000</div>
+        </div>
+        <div class="card" id="c2">
+          <div class="card-label">Own Cash in Hand</div>
+          <div class="card-val">₹10,000</div>
+        </div>
+        <div class="card card-gap" id="c3">
+          <div class="card-label">Working Capital Gap</div>
+          <div class="card-val">₹25,000</div>
+        </div>
+      </div>
+    </div>
+    <div id="hook-sub" class="clip" data-start="4.8" data-duration="4.6">
+      <p class="sub-note">Traditional lending: <strong>Rejects the loan</strong> or pushes <strong>unnecessary debt</strong>.</p>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#hook-eyebrow", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.1);
+    tl.fromTo("#hook-title", { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 0.3);
+    tl.fromTo("#c1", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 1.65);
+    tl.fromTo("#c2", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 1.9);
+    tl.fromTo("#c3", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 2.15);
+    tl.fromTo("#hook-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 4.8);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

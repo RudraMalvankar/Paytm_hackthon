@@ -1,0 +1,123 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #f6f8fb;
+      color: #0f172a;
+      font-family: "Inter", sans-serif;
+      padding: 64px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      font-weight: 600;
+      color: #002970;
+      background: #e0f2fe;
+      border: 1px solid #bae6fd;
+      padding: 10px 22px;
+      border-radius: 999px;
+    }
+    .title {
+      font-family: "Montserrat", sans-serif;
+      font-size: 54px;
+      font-weight: 800;
+      color: #002970;
+      letter-spacing: -0.02em;
+    }
+    .stage {
+      display: flex;
+      gap: 34px;
+      align-items: stretch;
+      flex: 1;
+    }
+    .screen-frame {
+      flex: 1.55;
+      background: #ffffff;
+      border-radius: 22px;
+      padding: 12px;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 24px 60px rgba(0, 41, 112, 0.12);
+      overflow: hidden;
+      height: 760px;
+    }
+    .screen-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      border-radius: 14px;
+      display: block;
+    }
+    .steps-col {
+      flex: 0.75;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 24px;
+    }
+    .step-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-left: 8px solid #00baf2;
+      border-radius: 18px;
+      padding: 28px 30px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.04);
+    }
+    .step-card h3 {
+      font-family: "Montserrat", sans-serif;
+      font-size: 30px;
+      font-weight: 700;
+      color: #002970;
+      margin-bottom: 8px;
+    }
+    .step-card p {
+      font-size: 28px;
+      color: #475569;
+      line-height: 1.3;
+    }
+  </style>
+  <div id="root" data-composition-id="product" data-width="1920" data-height="1080">
+    <div id="prod-header" class="clip" data-start="0.05" data-duration="12.4">
+      <div class="top-bar">
+        <h2 class="title">Meet Paytm StockBridge AI</h2>
+        <div class="tag">Invoice + Consented QR</div>
+      </div>
+    </div>
+    <div class="stage">
+      <div id="prod-screen-1" class="clip screen-frame" data-start="0.2" data-duration="6.0">
+        <img src="assets/ui-step1.png" alt="Paytm StockBridge AI Step 1" />
+      </div>
+      <div id="prod-screen-2" class="clip screen-frame" data-start="6.1" data-duration="6.3">
+        <img src="assets/ui-step2.png" alt="Paytm StockBridge AI Step 2" />
+      </div>
+      <div class="steps-col">
+        <div id="pstep-1" class="clip step-card" data-start="2.0" data-duration="10.4">
+          <h3>1. Invoice & Voice</h3>
+          <p>OCR & regional speech extract SKUs and verify suppliers.</p>
+        </div>
+        <div id="pstep-2" class="clip step-card" data-start="6.2" data-duration="6.2">
+          <h3>2. 60-Day QR Pulse</h3>
+          <p>Consented UPI QR inflows compute a ₹18,000 safe limit.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#prod-header", { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 0.05);
+    tl.fromTo("#prod-screen-1", { opacity: 0, scale: 0.97 }, { opacity: 1, scale: 1, duration: 0.5, ease: "power3.out" }, 0.2);
+    tl.fromTo("#pstep-1", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 2.0);
+    tl.fromTo("#prod-screen-2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" }, 6.1);
+    tl.fromTo("#pstep-2", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.4, ease: "power3.out" }, 6.2);
+    window.__timelines["product"] = tl;
+  </script>
+</template>

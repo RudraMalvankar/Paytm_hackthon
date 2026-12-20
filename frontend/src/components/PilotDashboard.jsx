@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { Activity, BarChart3, FlaskConical, ShieldAlert } from "lucide-react";
 import { api } from "../api";
+import { formatINR } from "../utils/format";
 
 export default function PilotDashboard() {
-  const [stream,setStream] = useState(null);
+  const [stream, setStream] = useState(null);
   const [pilot, setPilot] = useState(null);
   const [backtest, setBacktest] = useState(null);
   const [logs, setLogs] = useState([]);
@@ -20,168 +20,203 @@ export default function PilotDashboard() {
 
   return (
     <div className="space-y-6">
-      {stream && <section className="bg-white rounded-xl border p-5 text-sm">
-        <h2 className="font-bold">Event processing</h2>
-        <p>{stream.unpublished} unpublished events · Redis {stream.cache.status}
-          {stream.cache.hits != null && ` · ${stream.cache.hits} hits / ${stream.cache.misses} misses`}</p>
-        {stream.processed.map(r=><p key={r.consumer_name}>{r.consumer_name} processed {r.processed} events</p>)}
-        {stream.sample_published_event.event_id && <p>{stream.sample_published_event.event_type} · {stream.sample_published_event.produced_at}</p>}
-      </section>}
+      <div className="border-b border-ink pb-4 space-y-1">
+        <h2 className="text-2xl sm:text-[28px] font-semibold text-ink">Pilot metrics &amp; backtest</h2>
+        <p className="text-xs sm:text-sm text-slatebrand">
+          Synthetic targets, stress-test simulation results, and append-only audit trail.
+        </p>
+      </div>
+
+      {stream && (
+        <section aria-label="Event processing" className="sb-surface p-5 space-y-2 text-xs sm:text-sm">
+          <h3 className="text-base font-semibold text-ink">Event processing</h3>
+          <p className="text-slatebrand tabular-nums">
+            {stream.unpublished} unpublished events · Redis {stream.cache.status}
+            {stream.cache.hits != null && ` · ${stream.cache.hits} hits / ${stream.cache.misses} misses`}
+          </p>
+          {stream.processed.map((r) => (
+            <p key={r.consumer_name} className="text-xs text-slatebrand tabular-nums">
+              {r.consumer_name}: {r.processed} events processed
+            </p>
+          ))}
+          {stream.sample_published_event?.event_id && (
+            <p className="text-xs text-ink">
+              Latest event: {stream.sample_published_event.event_type} · {stream.sample_published_event.produced_at}
+            </p>
+          )}
+        </section>
+      )}
+
       {pilot && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        <section aria-label="Pilot targets" className="sb-surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-rule flex flex-wrap items-baseline justify-between gap-4">
             <div>
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-[#00BAF2]" />
-                Pilot Success Targets ({pilot.pilot_window_days} Days, {pilot.target_merchants} Merchants)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Pre-pilot target benchmarks and current session totals (not live field telemetry).
+              <h3 className="text-lg font-semibold text-ink">
+                Pilot targets ({pilot.pilot_window_days} days, {pilot.target_merchants} merchants)
+              </h3>
+              <p className="text-xs text-slatebrand">
+                Target benchmarks and current session totals — not live field telemetry.
               </p>
             </div>
-            <div className="flex gap-4 text-right">
+            <div className="flex gap-6 text-right tabular-nums">
               <div>
-                <span className="text-xs text-slate-500 block">Session Applications</span>
-                <strong className="text-xl text-[#002970]">{pilot.live_applications_count}</strong>
+                <p className="text-[11px] uppercase tracking-wider text-slatebrand">Applications</p>
+                <p className="text-lg font-semibold text-ink">{pilot.live_applications_count}</p>
               </div>
               <div>
-                <span className="text-xs text-slate-500 block">Unnecessary Debt Saved</span>
-                <strong className="text-xl text-emerald-700">₹{pilot.total_borrowing_saved_inr.toLocaleString()}</strong>
+                <p className="text-[11px] uppercase tracking-wider text-slatebrand">Debt saved</p>
+                <p className="text-lg font-semibold text-ink">{formatINR(pilot.total_borrowing_saved_inr)}</p>
               </div>
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {pilot.targets.map((t) => (
-              <div key={t.metric} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <p className="text-xs font-semibold text-slate-500">{t.metric}</p>
-                <p className="text-2xl font-bold text-[#002970]">{t.current_session || t.target}</p>
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <span className="text-slate-500">Target: {t.target}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-sky-100 text-[#002970] font-bold text-[10px]">
-                    {t.status}
-                  </span>
-                </div>
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-paper border-b border-rule text-xs uppercase tracking-wider text-slatebrand">
+                <tr>
+                  <th className="py-2.5 px-5 font-medium">Metric</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Session / current</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Target</th>
+                  <th className="py-2.5 px-5 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rule">
+                {pilot.targets.map((t) => (
+                  <tr key={t.metric}>
+                    <td className="py-3 px-5 font-medium text-ink">{t.metric}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-semibold text-ink">
+                      {t.current_session || t.target}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums text-slatebrand">{t.target}</td>
+                    <td className="py-3 px-5 text-xs uppercase tracking-wider text-slatebrand">{t.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        </section>
       )}
 
       {backtest && (
-        <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="font-bold text-slate-900 flex items-center gap-2">
-                <FlaskConical className="w-5 h-5 text-[#00BAF2]" />
-                {backtest.label} — {backtest.merchants_simulated} Merchants (Seed {backtest.seed})
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {backtest.assumptions.shock_scenario}. Default: {backtest.assumptions.default_definition}.
-              </p>
-            </div>
+        <section aria-label="Synthetic backtest" className="sb-surface overflow-hidden">
+          <div className="px-5 py-4 border-b border-rule space-y-1">
+            <h3 className="text-lg font-semibold text-ink">
+              {backtest.label} ({backtest.merchants_simulated} merchants, seed {backtest.seed})
+            </h3>
+            <p className="text-xs text-slatebrand">
+              Synthetic result — {backtest.assumptions.shock_scenario}. Default: {backtest.assumptions.default_definition}.
+            </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <p className="text-xs text-slate-500 font-semibold">Naive Approval / Default</p>
-              <p className="text-xl font-bold text-slate-800 mt-1">
+          <dl className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-rule border-b border-rule text-sm">
+            <div className="p-4">
+              <dt className="text-xs text-slatebrand">Naive approval / default</dt>
+              <dd className="text-lg font-semibold text-ink tabular-nums mt-1">
                 {backtest.naive_lending.approval_rate_pct}% / {backtest.naive_lending.simulated_default_rate_pct}%
-              </p>
+              </dd>
             </div>
-            <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200">
-              <p className="text-xs text-emerald-800 font-semibold">StockBridge Approval / Default</p>
-              <p className="text-xl font-bold text-emerald-700 mt-1">
+            <div className="p-4 bg-mint/40">
+              <dt className="text-xs text-slatebrand">StockBridge approval / default</dt>
+              <dd className="text-lg font-semibold text-ink tabular-nums mt-1">
                 {backtest.stockbridge_lending.approval_rate_pct}% / {backtest.stockbridge_lending.simulated_default_rate_pct}%
-              </p>
+              </dd>
             </div>
-            <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200">
-              <p className="text-xs text-[#002970] font-semibold">Avg Borrowing Reduction</p>
-              <p className="text-xl font-bold text-[#002970] mt-1">
+            <div className="p-4">
+              <dt className="text-xs text-slatebrand">Avg borrowing reduction</dt>
+              <dd className="text-lg font-semibold text-ink tabular-nums mt-1">
                 {backtest.stockbridge_lending.avg_borrowing_reduction_pct}%
-              </p>
+              </dd>
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <p className="text-xs text-slate-500 font-semibold">Avg Effective APR (IRR)</p>
-              <p className="text-xl font-bold text-slate-800 mt-1">
+            <div className="p-4">
+              <dt className="text-xs text-slatebrand">Avg effective APR (IRR)</dt>
+              <dd className="text-lg font-semibold text-ink tabular-nums mt-1">
                 {backtest.stockbridge_lending.avg_effective_apr_pct}%
-              </p>
+              </dd>
             </div>
-          </div>
+          </dl>
 
           {backtest.stress_grid?.length > 0 && (
-            <div className="overflow-x-auto pt-2">
+            <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="text-slate-500 uppercase bg-slate-50">
+                <thead className="bg-paper border-b border-rule uppercase tracking-wider text-slatebrand">
                   <tr>
-                    <th className="py-2 px-3">QR Inflow Shock</th>
-                    <th className="py-2 px-3">Baseline (50% Inflow) Approval / Shortfall</th>
-                    <th className="py-2 px-3">StockBridge Approval / Shortfall</th>
-                    <th className="py-2 px-3">Newly Reachable (Partial)</th>
-                    <th className="py-2 px-3 text-right">Avg Debt Reduction</th>
+                    <th className="py-2.5 px-5 font-medium">QR shock</th>
+                    <th className="py-2.5 px-3 font-medium">Baseline approval / shortfall</th>
+                    <th className="py-2.5 px-3 font-medium">StockBridge approval / shortfall</th>
+                    <th className="py-2.5 px-3 font-medium">Newly reachable</th>
+                    <th className="py-2.5 px-5 font-medium text-right">Debt reduction</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-rule tabular-nums">
                   {backtest.stress_grid.map((row) => (
                     <tr key={row.shock_drop_pct}>
-                      <td className="py-2 px-3 font-semibold text-slate-800">-{row.shock_drop_pct}% Sales Shock</td>
-                      <td className="py-2 px-3 text-slate-600">{row.baseline_approval_pct}% / {row.baseline_shortfall_pct}%</td>
-                      <td className="py-2 px-3 font-semibold text-emerald-700">{row.stockbridge_approval_pct}% / {row.stockbridge_shortfall_pct}%</td>
-                      <td className="py-2 px-3 font-semibold text-[#002970]">+{row.newly_reachable_pct ?? 0}% segment</td>
-                      <td className="py-2 px-3 text-right font-bold text-[#002970]">{row.avg_borrowing_reduction_pct}%</td>
+                      <td className="py-2.5 px-5 font-medium text-ink">−{row.shock_drop_pct}%</td>
+                      <td className="py-2.5 px-3 text-slatebrand">
+                        {row.baseline_approval_pct}% / {row.baseline_shortfall_pct}%
+                      </td>
+                      <td className="py-2.5 px-3 font-semibold text-ink">
+                        {row.stockbridge_approval_pct}% / {row.stockbridge_shortfall_pct}%
+                      </td>
+                      <td className="py-2.5 px-3 text-slatebrand">+{row.newly_reachable_pct ?? 0}%</td>
+                      <td className="py-2.5 px-5 text-right font-semibold text-ink">
+                        {row.avg_borrowing_reduction_pct}%
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      {/* Append-Only Audit Trail */}
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
-        <h3 className="font-bold text-slate-900 flex items-center gap-2">
-          <Activity className="w-5 h-5 text-[#002970]" />
-          Hash-Chained Append-Only Audit Trail (PII Masked)
-        </h3>
+      <section aria-label="Audit trail" className="sb-surface overflow-hidden">
+        <div className="px-5 py-4 border-b border-rule">
+          <h3 className="text-base font-semibold text-ink">Hash-chained audit trail (PII masked)</h3>
+        </div>
         {loading ? (
-          <p className="text-xs text-slate-500 py-4">Loading audit logs...</p>
+          <p className="text-xs text-slatebrand p-5" role="status">
+            Loading audit logs...
+          </p>
         ) : logs.length === 0 ? (
-          <div className="flex items-center gap-2 text-xs text-slate-500 py-4">
-            <ShieldAlert className="w-4 h-4" />
-            No audit events recorded yet. Submit a merchant workflow to generate audit logs.
-          </div>
+          <p className="text-xs text-slatebrand p-5">
+            No audit events recorded yet. Submit a merchant workflow to generate logs.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="text-slate-500 uppercase bg-slate-50">
+              <thead className="bg-paper border-b border-rule uppercase tracking-wider text-slatebrand">
                 <tr>
-                  <th className="py-2 px-3">Timestamp</th>
-                  <th className="py-2 px-3">Actor</th>
-                  <th className="py-2 px-3">Action</th>
-                  <th className="py-2 px-3">Entity</th>
-                  <th className="py-2 px-3">Chain Hash</th>
-                  <th className="py-2 px-3">Details</th>
+                  <th className="py-2.5 px-4 font-medium">Timestamp</th>
+                  <th className="py-2.5 px-3 font-medium">Actor</th>
+                  <th className="py-2.5 px-3 font-medium">Action</th>
+                  <th className="py-2.5 px-3 font-medium">Entity</th>
+                  <th className="py-2.5 px-3 font-medium">Hash</th>
+                  <th className="py-2.5 px-4 font-medium">Details</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-rule">
                 {logs.map((log) => (
                   <tr key={log.id}>
-                    <td className="py-2 px-3 font-mono text-[11px]">{log.created_at.slice(0, 19)}Z</td>
-                    <td className="py-2 px-3 font-semibold">{log.actor_role} ({log.actor_id})</td>
-                    <td className="py-2 px-3">
-                      <span className="px-2 py-0.5 rounded bg-blue-50 text-[#002970] font-bold">{log.action}</span>
+                    <td className="py-2.5 px-4 tabular-nums text-slatebrand whitespace-nowrap">
+                      {log.created_at.slice(0, 19)}Z
                     </td>
-                    <td className="py-2 px-3 font-mono">{log.entity_id}</td>
-                    <td className="py-2 px-3 font-mono text-[10px] text-emerald-700">{log.entry_hash || "—"}</td>
-                    <td className="py-2 px-3 font-mono text-[11px] text-slate-600">{JSON.stringify(log.details)}</td>
+                    <td className="py-2.5 px-3 font-medium text-ink">
+                      {log.actor_role} ({log.actor_id})
+                    </td>
+                    <td className="py-2.5 px-3 font-semibold text-ink">{log.action}</td>
+                    <td className="py-2.5 px-3 text-slatebrand">{log.entity_id}</td>
+                    <td className="py-2.5 px-3 text-slatebrand truncate max-w-[120px]">{log.entry_hash || "—"}</td>
+                    <td className="py-2.5 px-4 text-slatebrand truncate max-w-[260px]">
+                      {JSON.stringify(log.details)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

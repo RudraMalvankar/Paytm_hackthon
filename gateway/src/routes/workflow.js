@@ -280,4 +280,20 @@ router.post("/reminders", requireRole("merchant", "admin"), async (req, res) => 
   }
 });
 
+router.get("/merchants/:merchantId/repayment-summary", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    res.json(await proxyJson(`/db/merchants/${encodeURIComponent(req.params.merchantId)}/repayment-summary`));
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
+router.get("/merchants/:merchantId/applications", requireRole("merchant", "admin"), async (req, res) => {
+  try {
+    res.json(await proxyJson(`/db/merchants/${encodeURIComponent(req.params.merchantId)}/applications`));
+  } catch (err) {
+    res.status(err.status || 503).json({ error: err.message });
+  }
+});
+
 export default router;
