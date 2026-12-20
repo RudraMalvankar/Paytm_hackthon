@@ -84,11 +84,9 @@ export default function OrderOptimiserStep({
   };
 
   useEffect(() => {
-    if (!optimisation) {
-      runOptimisation(items);
-    }
+    runOptimisation(items);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [merchant.cash_in_hand]);
 
   const handlePriorityChange = (id, newPriority) => {
     const updated = items.map((it) => (it.id === id ? { ...it, priority: newPriority } : it));

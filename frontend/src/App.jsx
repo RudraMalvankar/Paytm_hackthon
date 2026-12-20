@@ -29,6 +29,7 @@ export default function App() {
   const [merchants, setMerchants] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [selectedMerchantId, setSelectedMerchantId] = useState("M-RAMESH-001");
+  const [customOwnFunds, setCustomOwnFunds] = useState(null);
 
   // Workflow state
   const [extraction, setExtraction] = useState(null);
@@ -42,6 +43,9 @@ export default function App() {
   }, []);
 
   const selectedMerchant = merchants.find((m) => m.id === selectedMerchantId) || merchants[0];
+  const effectiveMerchant = selectedMerchant
+    ? { ...selectedMerchant, cash_in_hand: customOwnFunds !== null ? customOwnFunds : selectedMerchant.cash_in_hand }
+    : selectedMerchant;
 
   const resetWorkflow = () => {
     setMerchantStep(0);
@@ -49,6 +53,7 @@ export default function App() {
     setAffordabilityData(null);
     setOptimisation(null);
     setSubmittedApp(null);
+    setCustomOwnFunds(null);
   };
 
   return (
@@ -140,10 +145,19 @@ export default function App() {
                     <BadgeCheck className="w-3.5 h-3.5" />
                     KYC {selectedMerchant.kyc_status}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 text-[#002970] border border-sky-200/80 font-semibold tabular-nums">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 text-[#002970] border border-sky-200/80 font-semibold tabular-nums">
                     <Wallet className="w-3.5 h-3.5 text-[#00BAF2]" />
-                    Cash: ₹{selectedMerchant.cash_in_hand.toLocaleString()}
-                  </span>
+                    <span>Cash: ₹</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={500}
+                      value={effectiveMerchant.cash_in_hand}
+                      onChange={(e) => setCustomOwnFunds(Math.max(0, Number(e.target.value) || 0))}
+                      title="Edit merchant's available cash on hand"
+                      className="w-20 bg-white/90 border border-sky-200 rounded px-1.5 py-0.5 text-xs font-bold text-[#002970] focus:outline-none focus:ring-1 focus:ring-[#00BAF2]"
+                    />
+                  </label>
                 </div>
               )}
             </div>
@@ -229,9 +243,9 @@ export default function App() {
                     }}
                   />
                 )}
-                {merchantStep === 1 && extraction && selectedMerchant && (
+                {merchantStep === 1 && extraction && effectiveMerchant && (
                   <ConsentAnalysisStep
-                    merchant={selectedMerchant}
+                    merchant={effectiveMerchant}
                     extraction={extraction}
                     onAnalyzed={(affData) => {
                       setAffordabilityData(affData);
@@ -239,9 +253,9 @@ export default function App() {
                     }}
                   />
                 )}
-                {merchantStep === 2 && extraction && affordabilityData && selectedMerchant && (
+                {merchantStep === 2 && extraction && affordabilityData && effectiveMerchant && (
                   <OrderOptimiserStep
-                    merchant={selectedMerchant}
+                    merchant={effectiveMerchant}
                     extraction={extraction}
                     affordabilityData={affordabilityData}
                     optimisation={optimisation}
