@@ -71,9 +71,9 @@ def build_kfs_and_schedule(
     daily_inflow_series: Optional[List[float]] = None,
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """
-    Build an RBI KFS-aligned Key Fact Statement and full projected sales-linked repayment schedule.
+    Build a Key Facts Statement (KFS) and full projected sales-linked repayment schedule.
 
-    APR convention (RBI/2024-25/18 IRR method):
+    APR convention (IRR method):
     - Cash inflow at t=0: sanctioned_amount (paid to verified supplier)
     - Cash outflows at t=1..N: daily projected repayments summing to (sanctioned + interest + processing_fee)
     - Reports both Effective Annualized APR = ((1 + r_daily)^365 - 1) * 100
@@ -146,8 +146,7 @@ def build_kfs_and_schedule(
         "surplus_utilization_pct": surplus_utilization_pct,
         "schedule_note": (
             "Projected sales-linked schedule based on historical daily QR inflow. "
-            "Actual daily deductions vary with sales; final day settles any remainder. "
-            "Shortfalls carry over and extend tenure."
+            "Actual daily deductions vary with sales; partial payments and shortfalls are tracked as remaining balance for review."
         ),
         "cooling_off_policy": "Demo payout is released only after merchant acceptance. No regulatory cooling-off implementation is claimed.",
         "grievance_officer": "Nodal Grievance Officer — FinBridge Capital Ltd. (grievance@finbridge-demo.in)",

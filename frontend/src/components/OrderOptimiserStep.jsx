@@ -17,6 +17,7 @@ export default function OrderOptimiserStep({
   const [explainLang, setExplainLang] = useState(merchant.preferred_language === "mr" ? "mr" : "hi");
   const [localExplain, setLocalExplain] = useState(null);
   const [speaking, setSpeaking] = useState(false);
+  const [salesDropPct, setSalesDropPct] = useState(0);
 
   const handlePlaySoundbox = async () => {
     const text = localExplain?.explanation;
@@ -150,6 +151,65 @@ export default function OrderOptimiserStep({
             <p className="text-xs text-blue-100 mt-1">{optimisation.borrowing_reduction_pct}% less borrowing</p>
           </div>
         )}
+      </div>
+
+      {/* Why This Limit Waterfall & Sales-Drop Stress Slider */}
+      <div className="grid lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              Why This Safe Limit? (Cash-Flow Waterfall)
+            </p>
+            <span className="text-[11px] text-slate-500">CV {cashflow.volatility_cv} • {affordability.recommended_tenure_days}d tenure</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span className="text-slate-500 block text-[10px]">Monthly QR Inflow</span>
+              <strong className="text-slate-900">₹{Math.round(cashflow.monthly_projected_inflow).toLocaleString()}</strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+              <span className="text-slate-500 block text-[10px]">32% Retention (Haircut)</span>
+              <strong className="text-slate-900">₹{Math.round(cashflow.conservative_monthly_inflow).toLocaleString()}</strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200">
+              <span className="text-rose-700 block text-[10px]">− Obligations</span>
+              <strong className="text-rose-800">₹{Math.round(cashflow.stated_obligations).toLocaleString()}</strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+              <span className="text-emerald-700 block text-[10px]">= Net Surplus/mo</span>
+              <strong className="text-emerald-800">₹{Math.round(cashflow.net_monthly_surplus).toLocaleString()}</strong>
+            </div>
+            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200">
+              <span className="text-[#002970] block text-[10px]">80% Cap → Safe Limit</span>
+              <strong className="text-[#002970]">₹{affordability.recommended_safe_loan.toLocaleString()}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold uppercase tracking-wider text-slate-600">What If Sales Drop?</span>
+            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-bold">-{salesDropPct}% QR</span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={40}
+            step={5}
+            value={salesDropPct}
+            onChange={(e) => setSalesDropPct(Number(e.target.value))}
+            className="w-full accent-[#002970] cursor-pointer"
+          />
+          <div className="flex justify-between text-xs text-slate-600">
+            <span>Projected Daily QR: <strong>₹{Math.round(cashflow.avg_daily_inflow * (1 - salesDropPct / 100)).toLocaleString()}</strong></span>
+            <span>
+              Daily Auto-Deduct ({affordability.projected_daily_deduction_pct}%):{" "}
+              <strong className="text-[#002970]">
+                ₹{Math.round(cashflow.avg_daily_inflow * (1 - salesDropPct / 100) * (affordability.projected_daily_deduction_pct / 100)).toLocaleString()}
+              </strong>
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Step 5 & 6: Safe Order Optimisation */}

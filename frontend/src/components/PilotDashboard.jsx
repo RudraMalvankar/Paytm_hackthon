@@ -99,6 +99,31 @@ export default function PilotDashboard() {
               </p>
             </div>
           </div>
+
+          {backtest.stress_grid?.length > 0 && (
+            <div className="overflow-x-auto pt-2">
+              <table className="w-full text-xs text-left">
+                <thead className="text-slate-500 uppercase bg-slate-50">
+                  <tr>
+                    <th className="py-2 px-3">QR Inflow Shock</th>
+                    <th className="py-2 px-3">Baseline (50% Inflow) Approval / Shortfall</th>
+                    <th className="py-2 px-3">StockBridge Approval / Shortfall</th>
+                    <th className="py-2 px-3 text-right">Avg Debt Reduction</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {backtest.stress_grid.map((row) => (
+                    <tr key={row.shock_drop_pct}>
+                      <td className="py-2 px-3 font-semibold text-slate-800">-{row.shock_drop_pct}% Sales Shock</td>
+                      <td className="py-2 px-3 text-slate-600">{row.baseline_approval_pct}% / {row.baseline_shortfall_pct}%</td>
+                      <td className="py-2 px-3 font-semibold text-emerald-700">{row.stockbridge_approval_pct}% / {row.stockbridge_shortfall_pct}%</td>
+                      <td className="py-2 px-3 text-right font-bold text-[#002970]">{row.avg_borrowing_reduction_pct}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 

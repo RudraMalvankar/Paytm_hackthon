@@ -9,12 +9,12 @@ services:
     envVars:
       - key: DATABASE_URL
         sync: false
-      - key: OPENAI_API_KEY
-        sync: false
       - key: AI_DEMO_MODE
-        value: "false"
+        value: "true"
       - key: AI_KILL_SWITCH
         value: "false"
+      - key: INTERNAL_API_TOKEN
+        generateValue: true
 
   - type: web
     name: stockbridge-api-gateway
@@ -29,6 +29,14 @@ services:
           type: web
           name: stockbridge-ai-engine
           property: url
+      - key: INTERNAL_API_TOKEN
+        fromService:
+          type: web
+          name: stockbridge-ai-engine
+          property: envVar
+          envVarKey: INTERNAL_API_TOKEN
+      - key: ALLOW_DEMO_LOGIN
+        value: "true"
       - key: JWT_SECRET
         generateValue: true
       - key: ALLOWED_ORIGINS
