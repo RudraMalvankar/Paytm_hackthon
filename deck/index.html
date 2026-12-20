@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paytm StockBridge AI — Pitch Deck (PS-3)</title>
+  <style>
+    :root {
+      --navy: #002970;
+      --cyan: #00BAF2;
+      --bg: #F4F7FB;
+      --ink: #0F172A;
+      --muted: #475569;
+      --card: #FFFFFF;
+      --border: #E2E8F0;
+      --green: #059669;
+      --amber: #D97706;
+      --rose: #E11D48;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: #0B1324;
+      color: var(--ink);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .stage {
+      width: min(96vw, 1280px);
+      aspect-ratio: 16 / 9;
+      background: var(--bg);
+      border-radius: 18px;
+      box-shadow: 0 25px 70px rgba(0, 0, 0, 0.55);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      height: 54px;
+      background: #FFFFFF;
+      border-bottom: 1px solid var(--border);
+      padding: 0 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--navy);
+      flex-shrink: 0;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: linear-gradient(135deg, var(--navy), var(--cyan));
+      color: #fff; font-weight: 800; font-size: 12px;
+      display: grid; place-items: center;
+    }
+    .badge {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+      padding: 4px 10px; border-radius: 999px;
+      background: #E0F4FD; color: var(--navy);
+    }
+    .slides { flex: 1; position: relative; }
+    .slide {
+      position: absolute; inset: 0;
+      padding: 34px 44px 44px;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      animation: fadeIn .22s ease;
+    }
+    .slide.active { display: flex; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    .hero {
+      background: linear-gradient(135deg, #001B4D 0%, #002970 60%, #005B9F 100%);
+      color: #fff;
+      justify-content: center;
+      gap: 20px;
+    }
+    .hero h1 { font-size: 52px; line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; }
+    .hero .tagline { font-size: 26px; color: var(--cyan); font-weight: 700; }
+    .hero p { font-size: 19px; color: #CBD5E1; max-width: 820px; line-height: 1.5; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+    .pill {
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); color: #fff;
+    }
+
+    h2 { font-size: 30px; font-weight: 800; color: var(--navy); letter-spacing: -0.015em; }
+    .subtitle { font-size: 15px; color: var(--muted); margin-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; flex: 1; align-items: stretch; margin-top: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; flex: 1; align-items: stretch; margin-top: 18px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 14px; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 20px 22px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .card.navy { background: var(--navy); color: #fff; border-color: var(--navy); }
+    .card.navy h3, .card.navy .muted { color: #CBD5E1; }
+    .card.sky { background: #F0F9FF; border-color: #BAE6FD; }
+    .card.green { background: #ECFDF5; border-color: #A7F3D0; }
+    .card.amber { background: #FFFBEB; border-color: #FDE68A; }
+
+    h3 { font-size: 16px; font-weight: 700; color: var(--navy); }
+    .big-num { font-size: 34px; font-weight: 800; color: var(--navy); line-height: 1.1; }
+    .card.navy .big-num { color: var(--cyan); }
+    ul { padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.45; color: #334155; }
+    .card.navy ul { color: #E2E8F0; }
+    .muted { font-size: 13px; color: var(--muted); line-height: 1.45; }
+
+    .shot {
+      width: 100%; height: 100%; max-height: 360px; object-fit: contain;
+      border-radius: 10px; border: 1px solid var(--border); background: #fff;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: #F8FAFC; }
+
+    .wf-box {
+      padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: #F8FAFC;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .wf-box span { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .wf-box strong { font-size: 18px; color: var(--navy); }
+
+    .controls {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9); color: #fff; padding: 8px 16px;
+      border-radius: 999px; display: flex; align-items: center; gap: 14px;
+      font-size: 12.5px; backdrop-filter: blur(8px); z-index: 20;
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    .controls button {
+      background: rgba(255,255,255,0.14); border: none; color: #fff;
+      padding: 5px 12px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 12px;
+    }
+    .controls button:hover { background: var(--cyan); color: var(--navy); }
+    .progress {
+      position: absolute; bottom: 0; left: 0; height: 4px;
+      background: var(--cyan); transition: width .2s ease;
+    }
+    .notes-drawer {
+      position: fixed; top: 16px; right: 16px; width: 340px; max-height: 80vh; overflow-y: auto;
+      background: #0F172A; color: #E2E8F0; padding: 16px 18px; border-radius: 12px;
+      border: 1px solid #334155; font-size: 13px; line-height: 1.5; display: none; z-index: 30;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+    }
+    .notes-drawer.open { display: block; }
+    .notes-drawer h4 { color: var(--cyan); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">SB</div>
+      <span>Paytm StockBridge AI</span>
+    </div>
+    <span class="badge">PS-3: Credit — Grow the Book &amp; Segments</span>
+  </div>
+
+  <div class="slides">
+
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide hero active" data-notes="10s hook: Every lender pushes the maximum loan a merchant can barely survive. StockBridge uses Paytm QR cash flows and AI order optimisation to tell a merchant to borrow less, pay only as sales come in, and settle the supplier in one tap.">
+      <span class="badge" style="align-self:flex-start; background: rgba(0,186,242,0.2); color: #7DD3FC;">Paytm Build for India AI Hackathon • Mumbai</span>
+      <h1>Paytm StockBridge AI</h1>
+      <div class="tagline">Finance the need, not unnecessary debt.</div>
+      <p>Embedded, surplus-safe working capital that shows up at the restock moment—and refuses to let a Kirana merchant over-borrow.</p>
+      <div class="pill-row">
+        <span class="pill">Team: TheNextBigThing (Rudra, Sweta, Bhoomi)</span>
+        <span class="pill">OpenAI Vision + Whisper + TTS • Sarvam AI</span>
+        <span class="pill">Neon PostgreSQL • 44+ Automated Tests</span>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: CUSTOMER & PROBLEM -->
+    <section class="slide" data-notes="20s: Meet Ramesh Gupta, a Kirana store owner in Pune. Before a festival restock he gets a ₹35,000 wholesale bill, has ₹10,000 cash, and needs ₹25,000. Traditional loans fund the whole invoice blindly or reject him—causing EMI stress when daily sales dip.">
+      <div>
+        <h2>The User &amp; The Broken Status Quo</h2>
+        <p class="subtitle">Why Kirana merchants either get rejected or trapped in unnecessary working-capital debt</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Meet Ramesh Gupta (Pune Kirana)</h3>
+          <div class="big-num">₹3,260/day</div>
+          <p class="muted">Average Paytm UPI QR inflow • ₹12,000/mo stated rent, utilities &amp; EMIs</p>
+          <ul>
+            <li>Receives a <strong>₹35,000 wholesale invoice</strong> before peak demand.</li>
+            <li>Has <strong>₹10,000 cash on hand</strong> → faces a <strong>₹25,000 funding gap</strong>.</li>
+            <li>Needs stock today, not a 5-day generic loan application.</li>
+          </ul>
+        </div>
+        <div class="card navy">
+          <h3 style="color:#fff;">What Is Broken Today</h3>
+          <ul>
+            <li><strong>Over-borrowing by design:</strong> Traditional loans fund the entire ₹25,000 blindly, ignoring volatile daily margins.</li>
+            <li><strong>"Apply &amp; Wait" friction:</strong> Merchants are forced to apply separately instead of seeing available credit at order time.</li>
+            <li><strong>Cash diversion risk:</strong> Cash-in-bank loans make lenders cautious, shutting out thin-file micro-enterprises.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: THE RIGHT MOMENT -->
+    <section class="slide" data-notes="20s: PS-3 asks 'what is the moment?'. StockBridge flips 'apply for a loan' into 'money is available'. A date-aware festival calendar detects Makar Sankranti 26 days out, checks consented 7d vs 28d QR trends (+8.1%), and surfaces ₹19,000 pre-qualified right inside the restock flow.">
+      <div>
+        <h2>The Right Moment: From "Apply" → "Available"</h2>
+        <p class="subtitle">Credit surfaces inside the restocking workflow—gated by explicit DPDP consent</p>
+      </div>
+      <div class="grid-2">
+        <div class="card sky">
+          <h3>1. Date-Aware Seasonal Trigger</h3>
+          <div class="big-num">Makar Sankranti · 26d</div>
+          <p class="muted">Pre-consent: generic calendar reminder only (zero personal data touched).</p>
+          <h3 style="margin-top:8px;">2. Consented Pre-Qualified Limit</h3>
+          <p class="muted">Post-consent: surfaces <strong>₹19,000 Available</strong> (45d) with real <strong>+8.1%</strong> 7d vs. 28d QR sales trend.</p>
+          <h3 style="margin-top:8px;">3. Supplier Bill Arrival</h3>
+          <p class="muted">Bill photo, Hindi/Marathi voice note, or CSV upload triggers instant cart optimisation.</p>
+        </div>
+        <div class="card" style="padding:12px;">
+          <img src="assets/ui-step1.png" alt="Step 1 UI" class="shot" />
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: AI CORE & ORDER OPTIMISER -->
+    <section class="slide" data-notes="40s: Remove AI and the product stops working. OpenAI Vision reads bill photos, Whisper/Sarvam transcribes Hindi & Marathi voice orders, and our deterministic Constrained Optimiser protects essentials like Rice & Oil while trimming optional packs—cutting Ramesh's borrowing by ₹6,000 (24%) in the live demo and ₹7,000 (28%) in our test fixture.">
+      <div>
+        <h2>The Product &amp; AI Core: "Borrow Less, Stock Smarter"</h2>
+        <p class="subtitle">If AI is removed, the product no longer works — yet credit limits stay 100% deterministic</p>
+      </div>
+      <div class="grid-2">
+        <div class="card" style="padding:12px;">
+          <img src="assets/ui-step3.png" alt="Order Optimiser UI" class="shot" />
+        </div>
+        <div class="card">
+          <h3>How AI &amp; Deterministic Math Work Together</h3>
+          <ul>
+            <li><strong>Multimodal Extraction:</strong> Bill photo OCR (<code>gpt-4o-mini</code> Vision) + Hindi/Marathi voice (<code>whisper-1</code> / <code>sarvam-105b</code>).</li>
+            <li><strong>Constrained Order Optimiser:</strong> Protects <code>essential</code> staples 100%, trims optional/excess SKUs to fit <code>Cash + Safe Limit</code>.</li>
+            <li><strong>Result:</strong> ₹35,000 order → ₹29,000 plan → <strong>₹19,000 loan (24% less debt)</strong>.</li>
+            <li><strong>Paytm Soundbox Voice:</strong> Speaks the grounded Hindi/Marathi offer aloud (<code>tts-1</code> + Devanagari numeric guard).</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: WATERFALL & SALES-LINKED REPAYMENT -->
+    <section class="slide" data-notes="30s: Why do merchants trust and keep using it? Because every rupee is transparent in a 5-step Cash-Flow Waterfall, and the 'What If Sales Drop?' slider shows daily QR deductions shrink proportionally when sales dip—plus on-time repayment unlocks a +5% graduation bonus next season.">
+      <div>
+        <h2>Limit Waterfall &amp; Sales-Linked Trust</h2>
+        <p class="subtitle">Transparent math the merchant understands in 5 seconds + repayment that flexes with daily sales</p>
+      </div>
+      <div class="card">
+        <h3>Why ₹19,000 Safe Limit? (Seeded Ramesh Example)</h3>
+        <div class="grid-5">
+          <div class="wf-box"><span>Monthly QR Inflow</span><strong>₹97,848</strong></div>
+          <div class="wf-box"><span>32% Retention (Haircut)</span><strong>₹28,807</strong></div>
+          <div class="wf-box" style="background:#FFF1F2; border-color:#FECDD3;"><span>− Fixed Obligations</span><strong style="color:#BE123C;">₹12,000</strong></div>
+          <div class="wf-box" style="background:#ECFDF5; border-color:#A7F3D0;"><span>= Net Surplus / mo</span><strong style="color:#047857;">₹16,807</strong></div>
+          <div class="wf-box" style="background:#E0F2FE; border-color:#7DD3FC;"><span>80% Cap (45d)</span><strong>₹19,000</strong></div>
+        </div>
+      </div>
+      <div class="grid-2" style="margin-top:14px;">
+        <div class="card green">
+          <h3>"What If Sales Drop?" Slider (0%–40%)</h3>
+          <p class="muted">If daily QR drops 20% (₹3,262 → ₹2,609), daily auto-deduction (13.36%) drops from <strong>₹436 → ₹349</strong> automatically.</p>
+        </div>
+        <div class="card amber">
+          <h3>On-Time Graduation Loop</h3>
+          <p class="muted">Closing a cycle on time unlocks <strong>+5% limit headroom per cycle</strong> (up to +10%, capped at 85% surplus) — growing the book safely.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: ARCHITECTURE & GUARDRAILS -->
+    <section class="slide" data-notes="20s: Production-grade separation: React + Vite talks via HS256 JWT to our Node Gateway, which calls FastAPI + Neon PostgreSQL. PII is redacted before LLM calls, numbers are verified with a Devanagari numeric guard, and every audit log is SHA-256 hash-chained.">
+      <div>
+        <h2>Architecture &amp; Zero-Hallucination Guardrails</h2>
+        <p class="subtitle">LLM extracts &amp; explains; deterministic Python computes limits &amp; APR; Regulated NBFC decides</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>1. Security &amp; Consent</h3>
+          <ul>
+            <li>HS256 JWT RBAC + identity binding</li>
+            <li>Scoped DPDP consent &amp; withdrawal</li>
+            <li>PII redacted before LLM calls</li>
+            <li>Prompt-injection schema &amp; cap tests</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>2. Cloud Persistence</h3>
+          <ul>
+            <li><strong>Neon PostgreSQL</strong> (pooled)</li>
+            <li>DB-backed <code>Idempotency-Key</code></li>
+            <li>SHA-256 <strong>hash-chained</strong> audit logs</li>
+            <li>Write-time PII masking</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>3. Illustrative KFS &amp; Fraud</h3>
+          <ul>
+            <li>Exact IRR Effective &amp; Nominal APR</li>
+            <li>Full 30/45/60-day schedule</li>
+            <li>Round-tripping &amp; duplicate checks</li>
+            <li>Instant pre-qualified KFS acceptance</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: WHY PAYTM & REGULATORY REALISM -->
+    <section class="slide" data-notes="20s: Paytm acts strictly as the LSP; FinBridge NBFC bears credit risk and issues the KFS. Paytm has an unmatched right to win: first-party QR cash-flow data, Soundbox voice distribution, and closed-loop verified supplier VPAs.">
+      <div>
+        <h2>Why Paytm Wins &amp; Regulatory Realism</h2>
+        <p class="subtitle">Built for India's Digital Lending &amp; DPDP framework from day one</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Paytm's Unfair Advantage</h3>
+          <ul>
+            <li><strong>First-Party QR Data:</strong> Millions of merchants already show daily UPI QR inflows—zero cold-start underwriting.</li>
+            <li><strong>Soundbox Distribution:</strong> Native regional voice surface to deliver restock offers &amp; repayment alerts.</li>
+            <li><strong>Closed-Loop Supplier VPAs:</strong> Direct supplier settlement prevents cash diversion.</li>
+          </ul>
+        </div>
+        <div class="card sky">
+          <h3>RBI &amp; DPDP Alignment</h3>
+          <ul>
+            <li><strong>LSP Role:</strong> Paytm distributes &amp; underwrites UX; regulated NBFC partner sanctions &amp; holds risk.</li>
+            <li><strong>Full KFS Before Acceptance:</strong> Principal, interest, financed fee, total payable &amp; IRR APR shown upfront.</li>
+            <li><strong>Explicit Consent:</strong> Unchecked by default; withdrawal stops new financial processing immediately.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: BUSINESS CASE -->
+    <section class="slide" data-notes="20s: All figures here are illustrative assumptions. Out of 12M+ Paytm QR merchants, targeting 2M active Kiranas with 5% capture (100k merchants) at ₹19k avg ticket 6 times a year yields ~₹1,140 Cr annual credit volume, earning Paytm a 1–1.5% LSP distribution fee without balance-sheet risk.">
+      <div>
+        <h2>Market Size &amp; Unit Economics</h2>
+        <p class="subtitle">All market and capture figures below are explicit illustrative assumptions</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Addressable Segment</h3>
+          <div class="big-num">~2M Kiranas</div>
+          <p class="muted">Active Paytm QR/Soundbox merchants with ≥₹2,000/day turnover and regular wholesale restocks.</p>
+        </div>
+        <div class="card navy">
+          <h3 style="color:#fff;">12–24 Month Capture</h3>
+          <div class="big-num">~₹1,140 Cr/yr</div>
+          <p class="muted">100,000 merchants (5% capture) × ₹19,000 avg ticket × 6 restock cycles/year.</p>
+        </div>
+        <div class="card green">
+          <h3>Paytm LSP Economics</h3>
+          <div class="big-num">1.0%–1.5%</div>
+          <p class="muted">Distribution/origination fee per disbursed cycle; NBFC partner earns 18% p.a. + 1% fee and bears credit risk.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: STRESS TEST & PILOT -->
+    <section class="slide" data-notes="25s: We ran a 200-merchant fixed-seed synthetic stress test across 10% to 40% QR shocks. StockBridge lowers shortfalls under shock AND unlocks a Newly Reachable segment—merchants a 50%-turnover lender declines whom StockBridge safely serves with a trimmed order. Next: a 60-day, 200-merchant Pune/Mumbai pilot.">
+      <div>
+        <h2>Synthetic Stress Test &amp; 60-Day Pilot Plan</h2>
+        <p class="subtitle">Synthetic simulation (not live pilot evidence) + clear 60-day go/no-go kill metrics</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>200-Merchant Multi-Shock Stress Test (Seed 42)</h3>
+          <table>
+            <thead>
+              <tr><th>QR Shock</th><th>50%-Inflow Baseline</th><th>StockBridge (80% Cap)</th><th>Newly Reachable</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>-10% Shock</td><td>Approval / Shortfall</td><td>Lower Shortfall</td><td><strong>Partial Approvals</strong></td></tr>
+              <tr><td>-20% Shock</td><td>Higher Stress</td><td>Surplus-Protected</td><td><strong>Thin-File Segment</strong></td></tr>
+              <tr><td>-30% / -40%</td><td>Severe Shortfall</td><td>Resilient via Trim</td><td><strong>Safe Onboarding</strong></td></tr>
+            </tbody>
+          </table>
+          <p class="muted" style="margin-top:6px;">Live computed values render dynamically in the Pilot tab.</p>
+        </div>
+        <div class="card">
+          <h3>First Pilot: 60 Days, 200 Kiranas</h3>
+          <ul>
+            <li><strong>Geography:</strong> Pune &amp; Mumbai Kirana clusters.</li>
+            <li><strong>Kill Metric 1:</strong> Repayment completion rate <strong>≥ 95%</strong>.</li>
+            <li><strong>Kill Metric 2:</strong> Unnecessary borrowing reduction <strong>≥ 15%</strong>.</li>
+            <li><strong>Honest Limitations:</strong> Simulated QR feeds (unless CSV uploaded), simulated NBFC payouts/UTR, and synthetic stress test.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: LIVE DEMO & CLOSE -->
+    <section class="slide hero" data-notes="Close strong: Switch to http://localhost:5173/ for the live demo! Show Step 1 Makar Sankranti + Invoice/Voice → Step 2 Consent + CSV → Step 3 Waterfall + Sales-Drop Slider + Soundbox → Instant KFS → Pilot Stress Test.">
+      <span class="badge" style="align-self:flex-start; background: rgba(0,186,242,0.2); color: #7DD3FC;">Live Prototype Ready</span>
+      <h1>Let's See StockBridge AI Live</h1>
+      <div class="tagline">http://localhost:5173/ • Neon PostgreSQL • 44+ Automated Tests</div>
+      <p><strong>Thank you!</strong> Ready for live walkthrough &amp; Q&amp;A.</p>
+    </section>
+
+  </div>
+
+  <div class="progress" id="progress"></div>
+</div>
+
+<div class="controls">
+  <button id="prev">← Prev</button>
+  <span id="counter">1 / 10</span>
+  <button id="next">Next →</button>
+  <button id="notesBtn">Notes (N)</button>
+  <button id="fsBtn">Fullscreen (F)</button>
+</div>
+
+<div class="notes-drawer" id="notesDrawer">
+  <h4>Speaker Notes</h4>
+  <p id="notesText"></p>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const counter = document.getElementById("counter");
+  const progress = document.getElementById("progress");
+  const notesDrawer = document.getElementById("notesDrawer");
+  const notesText = document.getElementById("notesText");
+  let idx = 0;
+
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+    counter.textContent = `${idx + 1} / ${slides.length}`;
+    progress.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    notesText.textContent = slides[idx].dataset.notes || "";
+  }
+  function next() { idx = Math.min(slides.length - 1, idx + 1); render(); }
+  function prev() { idx = Math.max(0, idx - 1); render(); }
+
+  document.getElementById("next").onclick = next;
+  document.getElementById("prev").onclick = prev;
+  document.getElementById("notesBtn").onclick = () => notesDrawer.classList.toggle("open");
+  document.getElementById("fsBtn").onclick = () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  };
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); next(); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); prev(); }
+    if (e.key.toLowerCase() === "n") notesDrawer.classList.toggle("open");
+    if (e.key.toLowerCase() === "f") document.getElementById("fsBtn").click();
+  });
+  render();
+</script>
+</body>
+</html>
