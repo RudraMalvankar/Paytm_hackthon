@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StockBridge domain event v1",
+  "type": "object",
+  "required": ["event_id","event_type","schema_version","merchant_id","occurred_at","produced_at","source","source_version","consent_version","consent_epoch","correlation_id","payload"],
+  "properties": {
+    "event_id": {"type":"string","format":"uuid"},
+    "event_type": {"type":"string","minLength":1},
+    "schema_version": {"const":1},
+    "merchant_id": {"type":"string","minLength":1},
+    "occurred_at": {"type":"string","format":"date-time"},
+    "produced_at": {"type":"string","format":"date-time"},
+    "source": {"const":"synthetic_demo"},
+    "source_version": {"type":"integer","minimum":1},
+    "consent_version": {"type":"string"},
+    "consent_epoch": {"type":"integer","minimum":0},
+    "correlation_id": {"type":"string","format":"uuid"},
+    "payload": {"type":"object"}
+  },
+  "additionalProperties": false,
+  "allOf": [{
+    "if": {"properties":{"event_type":{"const":"DailyQrAggregateUpserted"}}},
+    "then": {"properties":{"payload":{
+      "type":"object","additionalProperties":false,
+      "required":["business_date","source_version","amount_paise","tx_count"],
+      "properties":{
+        "business_date":{"type":"string","format":"date"},
+        "source_version":{"type":"integer","minimum":1},
+        "amount_paise":{"type":"integer","minimum":0},
+        "tx_count":{"type":"integer","minimum":0}
+      }
+    }}}
+  }]
+}

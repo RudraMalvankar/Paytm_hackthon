@@ -54,7 +54,7 @@ def test_blocked_assessments_have_zero_bounds(tmp_path, monkeypatch, scenario, s
     if scenario == "empty":
         conn.execute("DELETE FROM qr_transactions WHERE merchant_id = ?", ("M-RAMESH-001",))
     elif scenario == "stale":
-        conn.execute("UPDATE qr_transactions SET tx_date = '2000-01-01' WHERE merchant_id = ?", ("M-RAMESH-001",))
+        conn.execute("UPDATE qr_transactions SET tx_date = '2000-' || substr(tx_date,6) WHERE merchant_id = ?", ("M-RAMESH-001",))
     elif scenario == "kyc":
         conn.execute("UPDATE merchants SET kyc_status = 'PENDING' WHERE id = ?", ("M-RAMESH-001",))
     else:

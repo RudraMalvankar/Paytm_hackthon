@@ -1,0 +1,25 @@
+CREATE UNIQUE INDEX qr_merchant_day ON qr_transactions(merchant_id, tx_date);
+CREATE INDEX applications_merchant_status ON credit_applications(merchant_id,status);
+CREATE UNIQUE INDEX applications_invoice ON credit_applications(merchant_id,supplier_id,invoice_number);
+CREATE UNIQUE INDEX payout_application ON payouts(application_id);
+CREATE INDEX consent_latest ON consent_records(merchant_id,scope,granted_at);
+CREATE INDEX repayments_due ON repayments(application_id,due_date);
+CREATE INDEX snapshots_expiry ON order_snapshots(expires_at);
+ALTER TABLE credit_applications ADD COLUMN product_type TEXT NOT NULL DEFAULT 'inventory';
+ALTER TABLE credit_applications ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+ALTER TABLE qr_transactions ADD COLUMN provenance TEXT NOT NULL DEFAULT 'legacy_demo';
+ALTER TABLE qr_transactions ADD COLUMN source_version BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE uploaded_qr_days (merchant_id TEXT NOT NULL, tx_date TEXT NOT NULL, amount_paise BIGINT NOT NULL, tx_count INTEGER NOT NULL, PRIMARY KEY(merchant_id,tx_date));
+CREATE TABLE credit_reservations(application_id TEXT PRIMARY KEY REFERENCES credit_applications(id), expires_at TEXT NOT NULL);
+CREATE INDEX reservation_expiry ON credit_reservations(expires_at);
+CREATE TABLE stream_versions(merchant_id TEXT PRIMARY KEY, version BIGINT NOT NULL);
+CREATE TABLE outbox_events(event_id TEXT PRIMARY KEY, merchant_id TEXT NOT NULL, version BIGINT NOT NULL, topic TEXT NOT NULL, envelope TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX outbox_pending ON outbox_events(published,merchant_id,version);
+CREATE TABLE consumer_inbox(consumer_name TEXT NOT NULL,event_id TEXT NOT NULL,PRIMARY KEY(consumer_name,event_id));
+CREATE TABLE merchant_financial_profiles(merchant_id TEXT PRIMARY KEY, version BIGINT NOT NULL, consent_version TEXT NOT NULL, summary TEXT NOT NULL);
+CREATE TABLE merchant_procurement_profiles(merchant_id TEXT PRIMARY KEY, version BIGINT NOT NULL, consent_version TEXT NOT NULL, summary TEXT NOT NULL,next_due_at TEXT);
+CREATE INDEX procurement_due ON merchant_procurement_profiles(next_due_at);
+CREATE TABLE credit_opportunities(id TEXT PRIMARY KEY,merchant_id TEXT NOT NULL,consent_version TEXT NOT NULL,version BIGINT NOT NULL,evidence TEXT NOT NULL,status TEXT NOT NULL,expires_at TEXT NOT NULL,dedupe_key TEXT NOT NULL UNIQUE);
+CREATE INDEX opportunities_active ON credit_opportunities(merchant_id,status,expires_at);
+CREATE TABLE notification_inbox(event_id TEXT PRIMARY KEY,merchant_id TEXT NOT NULL,opportunity_id TEXT NOT NULL,created_at TEXT NOT NULL);
+

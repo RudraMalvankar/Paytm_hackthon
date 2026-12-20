@@ -202,12 +202,32 @@ router.post("/confirm", requireRole("merchant", "admin"), async (req, res) => {
   }
 });
 
+router.get("/merchants/:id/recent-order", requireRole("merchant"), async (req,res) => {
+  try { res.json(await proxyJson("/db/merchants/"+encodeURIComponent(req.params.id)+"/recent-order")); }
+  catch (e) { res.status(e.status || 503).json({error:e.message}); }
+});
+router.post("/merchants/:id/opportunities/:op/:action", requireRole("merchant"), async (req,res) => {
+  if (!["dismiss","snooze"].includes(req.params.action)) return res.sendStatus(404);
+  try { res.json(await proxyJson("/db/merchants/"+encodeURIComponent(req.params.id)+"/opportunities/"+encodeURIComponent(req.params.op)+"/"+req.params.action,{method:"POST"})); }
+  catch (e) { res.status(e.status || 503).json({error:e.message}); }
+});
+for (const command of ["business-applications", "product-options"]) {
+  router.post("/" + command, requireRole("merchant"), async (req, res) => {
+    try { res.json(await proxyJson("/db/" + command, { method: "POST", body: JSON.stringify(req.body) })); }
+    catch (error) { res.status(error.status || 503).json({error: error.message}); }
+  });
+}
+router.post("/applications/:id/cancel", requireRole("merchant"), async (req,res) => {
+  try { res.json(await proxyJson("/db/applications/" + encodeURIComponent(req.params.id) + "/cancel", {method: "POST"})); }
+  catch (error) { res.status(error.status || 503).json({error: error.message}); }
+});
+
 router.get("/applications/:id", requireRole("merchant"), async (req, res) => {
   try { res.json(await proxyJson(`/db/applications/${encodeURIComponent(req.params.id)}`)); }
   catch (err) { res.status(err.status || 503).json({ error: err.message }); }
 });
 router.post("/applications/:id/accept", requireRole("merchant"), async (req, res) => {
-  try { res.json(await proxyJson(`/db/applications/${encodeURIComponent(req.params.id)}/accept`, { method: "POST" })); }
+  try { res.json(await proxyJson(`/db/applications/${encodeURIComponent(req.params.id)}/accept?terms_version=${encodeURIComponent(req.query.terms_version || "")}`, { method: "POST" })); }
   catch (err) { res.status(err.status || 503).json({ error: err.message }); }
 });
 

@@ -111,6 +111,11 @@ router.get("/backtest", async (_req, res) => {
   }
 });
 
+router.get("/stream-status", requireRole("admin"), async (_req,res) => {
+  try { res.json(await proxyJson("/db/stream-status")); }
+  catch (err) { res.status(err.status || 503).json({error:err.message}); }
+});
+
 router.get("/pilot/metrics", async (_req, res) => {
   try {
     const apps = await proxyJson("/db/applications");

@@ -1,14 +1,18 @@
 import hashlib
 import json
 import os
-import queue
+from contextvars import ContextVar
+from functools import wraps
+import threading
+from contextlib import contextmanager
 import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-_PG_POOL: queue.LifoQueue = queue.LifoQueue(maxsize=8)
+_PG_POOL = None
+_POOL_LOCK = threading.Lock()
 
 DB_PATH = Path(os.environ.get("STOCKBRIDGE_DB_PATH", Path(__file__).parent / "stockbridge.db"))
 SCHEMA_PATH = Path(__file__).parent / "schema.sql"
@@ -60,30 +64,51 @@ class PgConnectionWrapper:
         self._closed = True
         try:
             self._conn.rollback()
-            _PG_POOL.put_nowait(self._conn)
-        except Exception:
+        finally:
+            _PG_POOL.putconn(self._conn)
+
+
+_command_connection = ContextVar("command_connection", default=None)
+
+
+class BorrowedConnection:
+    """The command owns commit and close across nested service calls."""
+    def __init__(self, conn):
+        self.execute = conn.execute
+        self.executemany = conn.executemany
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def atomic_command(func):
+    @wraps(func)
+    def run(*args, **kwargs):
+        with transaction() as conn:
+            token = _command_connection.set(BorrowedConnection(conn))
             try:
-                self._conn.close()
-            except Exception:
-                pass
+                return func(*args, **kwargs)
+            finally:
+                _command_connection.reset(token)
+    return run
 
 
 def get_connection() -> Any:
-    """Return a pooled PostgreSQL (Neon) connection when DATABASE_URL is set, otherwise SQLite."""
+    if borrowed := _command_connection.get():
+        return borrowed
+    global _PG_POOL
     if is_postgres():
-        import psycopg
+        from psycopg_pool import ConnectionPool
         from psycopg.rows import dict_row
-
-        while not _PG_POOL.empty():
-            try:
-                pooled = _PG_POOL.get_nowait()
-                if not pooled.closed:
-                    return PgConnectionWrapper(pooled)
-            except queue.Empty:
-                break
-
-        conn = psycopg.connect(_get_database_url(), row_factory=dict_row)
-        return PgConnectionWrapper(conn)
+        with _POOL_LOCK:
+            if _PG_POOL is None:
+                _PG_POOL = ConnectionPool(_get_database_url(), min_size=1,
+                    max_size=int(os.getenv("DB_POOL_SIZE", "12")), timeout=5, open=True,
+                    kwargs={"row_factory": dict_row})
+        return PgConnectionWrapper(_PG_POOL.getconn())
 
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
@@ -104,14 +129,43 @@ def init_db() -> None:
             "ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS entry_hash TEXT NOT NULL DEFAULT ''",
         ):
             conn.execute(alter)
+    else:
+        with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
+            conn.executescript(f.read())
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        if is_postgres():
+            conn.execute("SELECT pg_advisory_xact_lock(72804)")
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations(version TEXT PRIMARY KEY)")
+        for migration in sorted((SCHEMA_PATH.parent / "migrations").glob("*.sql")):
+            if migration.name.endswith(".postgres.sql") and not is_postgres():
+                continue
+            if not conn.execute("SELECT version FROM schema_migrations WHERE version=?", (migration.name,)).fetchone():
+                for statement in migration.read_text().split(";"):
+                    if statement.strip():
+                        conn.execute(statement)
+                conn.execute("INSERT INTO schema_migrations VALUES (?)", (migration.name,))
         conn.commit()
+    finally:
         conn.close()
-        return
 
-    with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
-        conn.executescript(f.read())
-    conn.commit()
-    conn.close()
+
+@contextmanager
+def transaction():
+    conn = get_connection()
+    try:
+        if not is_postgres():
+            conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def lock_merchant(conn, merchant_id):
+    suffix = " FOR UPDATE" if is_postgres() else ""
+    return conn.execute("SELECT id FROM merchants WHERE id=?" + suffix, (merchant_id,)).fetchone()
+
 
 
 PII_KEYS = {"phone", "mobile", "gstin", "upi_vpa", "vpa", "email", "pan", "aadhaar"}
@@ -154,6 +208,8 @@ def log_audit(
     details_json = json.dumps(masked_details, sort_keys=True)
     now_iso = datetime.now(timezone.utc).isoformat()
     conn = get_connection()
+    if is_postgres():
+        conn.execute("SELECT pg_advisory_xact_lock(72805)")
     prev_row = conn.execute("SELECT entry_hash FROM audit_logs ORDER BY id DESC LIMIT 1").fetchone()
     prev_hash = (prev_row["entry_hash"] if prev_row and prev_row["entry_hash"] else "GENESIS")
     raw_chain = f"{prev_hash}|{actor_role}|{actor_id}|{action}|{entity_type}|{entity_id}|{details_json}|{now_iso}"

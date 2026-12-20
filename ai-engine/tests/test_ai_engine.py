@@ -124,7 +124,7 @@ def test_end_to_end_application_and_lender_decision():
     assert dec["status"] == "APPROVED_PENDING_ACCEPTANCE"
     assert dec["kfs"]["sanctioned_amount"] == 18000.0
     assert "utr" not in dec
-    accepted = client.post(f"/db/applications/{app_id}/accept", headers={"X-Actor-Role": "merchant", "X-Actor-Id": "M-RAMESH-001"})
+    accepted = client.post(f"/db/applications/{app_id}/accept", params={"terms_version": dec["kfs"]["terms_version"]}, headers={"X-Actor-Role": "merchant", "X-Actor-Id": "M-RAMESH-001"})
     assert accepted.status_code == 200
     assert accepted.json()["status"] == "SIMULATED_DISBURSED"
     assert dec["kfs"]["apr_effective_pct"] > 18.0

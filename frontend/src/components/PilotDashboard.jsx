@@ -3,6 +3,7 @@ import { Activity, BarChart3, FlaskConical, ShieldAlert } from "lucide-react";
 import { api } from "../api";
 
 export default function PilotDashboard() {
+  const [stream,setStream] = useState(null);
   const [pilot, setPilot] = useState(null);
   const [backtest, setBacktest] = useState(null);
   const [logs, setLogs] = useState([]);
@@ -10,6 +11,7 @@ export default function PilotDashboard() {
 
   useEffect(() => {
     Promise.all([
+      api.streamStatus().then(setStream).catch(console.error),
       api.getPilotMetrics().then(setPilot).catch(console.error),
       api.getBacktest().then(setBacktest).catch(console.error),
       api.getAuditLogs().then(setLogs).catch(console.error),
@@ -18,6 +20,13 @@ export default function PilotDashboard() {
 
   return (
     <div className="space-y-6">
+      {stream && <section className="bg-white rounded-xl border p-5 text-sm">
+        <h2 className="font-bold">Event processing</h2>
+        <p>{stream.unpublished} unpublished events · Redis {stream.cache.status}
+          {stream.cache.hits != null && ` · ${stream.cache.hits} hits / ${stream.cache.misses} misses`}</p>
+        {stream.processed.map(r=><p key={r.consumer_name}>{r.consumer_name} processed {r.processed} events</p>)}
+        {stream.sample_published_event.event_id && <p>{stream.sample_published_event.event_type} · {stream.sample_published_event.produced_at}</p>}
+      </section>}
       {pilot && (
         <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-4">

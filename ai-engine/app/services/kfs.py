@@ -32,12 +32,12 @@ def select_safe_tenure_and_limit(
     net_monthly_surplus: float,
     annual_rate_pct: float = ANNUAL_RATE_PCT,
     processing_fee_pct: float = PROCESSING_FEE_PCT,
-    target_min_loan: float = 15000.0,
+    target_min_loan: Optional[float] = None,
 ) -> Tuple[int, float]:
     """Select the shortest tenure (30/45/60d) whose 80%-surplus cap supports the merchant."""
     for tenure in SUPPORTED_TENURES:
         cap = max_safe_loan_for_tenure(net_monthly_surplus, tenure, annual_rate_pct, processing_fee_pct)
-        if cap >= target_min_loan:
+        if target_min_loan is not None and cap >= max(target_min_loan, PRODUCT_MINIMUM):
             return tenure, float(int(cap // 1000) * 1000)
     cap_60 = max_safe_loan_for_tenure(net_monthly_surplus, 60, annual_rate_pct, processing_fee_pct)
     rounded = float(int(cap_60 // 1000) * 1000)

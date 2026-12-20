@@ -14,6 +14,7 @@ import MerchantInputStep from "./components/MerchantInputStep";
 import ConsentAnalysisStep from "./components/ConsentAnalysisStep";
 import OrderOptimiserStep from "./components/OrderOptimiserStep";
 import LenderDashboard from "./components/LenderDashboard";
+import BusinessExpense from "./components/BusinessExpense";
 import MerchantTerms from "./components/MerchantTerms";
 import PilotDashboard from "./components/PilotDashboard";
 
@@ -203,6 +204,7 @@ export default function App() {
               })}
             </div>
 
+            {!submittedApp && merchantStep === 0 && <BusinessExpense key={selectedMerchantId} merchantId={selectedMerchantId} onSubmitted={setSubmittedApp} />}
             {submittedApp ? (
               <div className="bg-white rounded-2xl p-10 shadow-sm border border-emerald-200 text-center space-y-4">
                 <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
@@ -211,7 +213,7 @@ export default function App() {
                 <h2 className="text-2xl font-bold text-slate-900">
                   {submittedApp.status === "APPROVED_PENDING_ACCEPTANCE"
                     ? "Pre-Qualified Credit Available — Accept KFS to Pay Supplier"
-                    : "Optimised Plan Submitted to Simulated Lender"}
+                    : "Application submitted to simulated lender"}
                 </h2>
                 <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
                   Application <span className="font-mono font-bold text-[#002970] bg-blue-50 px-2 py-0.5 rounded">{submittedApp.id}</span>{" "}
@@ -231,7 +233,7 @@ export default function App() {
                     onClick={resetWorkflow}
                     className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 transition"
                   >
-                    Start New Stock Order
+                    Start new application
                   </button>
                 </div>
               </div>

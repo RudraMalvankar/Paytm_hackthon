@@ -1,19 +1,23 @@
 import csv
 import io
+from decimal import Decimal
 import math
+import os
 import json
 import uuid
-from datetime import date, datetime, timezone
+from datetime import timedelta, date, datetime, timezone
 from typing import Any, Dict, List, Optional, Literal
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field, ConfigDict
 from db import get_connection, log_audit
-from db.database import is_postgres
+from db.database import is_postgres, atomic_command, lock_merchant
+from .events import emit
+from .services.policy import POLICY_VERSION, PRODUCT_MINIMUM
 from .services.anomaly import detect_anomalies
 from .services.snapshots import context
 from .services.snapshots import validate_snapshot
 from .services.consent import require_consent, latest_consent
-from .services.cashflow import analyze_cashflow, compute_affordability
+from .services.cashflow import analyze_cashflow, compute_affordability, inventory_ceiling
 from .models import InvoiceItem
 from .services.optimiser import optimize_order
 from .services.kfs import max_safe_loan_for_tenure
@@ -60,6 +64,49 @@ class LenderDecisionPayload(BaseModel):
     actor_id: str = "LENDER-FINBRIDGE-01"
 
 
+def lock_application(conn, app_id, repayment_id=None):
+    if repayment_id is not None:
+        row = conn.execute("SELECT application_id FROM repayments WHERE id=?", (repayment_id,)).fetchone()
+        app_id = row["application_id"] if row else None
+    app = conn.execute("SELECT merchant_id FROM credit_applications WHERE id=?", (app_id,)).fetchone()
+    if app:
+        lock_merchant(conn, app["merchant_id"])
+        expire_reservations(conn, app["merchant_id"])
+
+
+def expire_reservations(conn, merchant_id):
+    now = datetime.now(timezone.utc).isoformat()
+    conn.execute("""UPDATE credit_applications SET status='EXPIRED', updated_at=?
+        WHERE merchant_id=? AND status IN ('PENDING_LENDER_REVIEW','APPROVED_PENDING_ACCEPTANCE')
+        AND id IN (SELECT application_id FROM credit_reservations WHERE expires_at<=?)""", (now,merchant_id,now))
+
+
+def approval_terms(conn, merchant_id, sanctioned, tenure_days, now):
+    aff = compute_affordability(merchant_id)
+    cf = analyze_cashflow(merchant_id)
+    tenure = tenure_days or next((t for t in (30,45,60) if sanctioned <= max_safe_loan_for_tenure(cf.net_monthly_surplus, t)), 60)
+    if aff.eligibility_status != "ELIGIBLE_FOR_REVIEW" or sanctioned < PRODUCT_MINIMUM or sanctioned > max_safe_loan_for_tenure(cf.net_monthly_surplus, tenure):
+        raise HTTPException(409, "Current affordability does not support these terms")
+    qr_rows = conn.execute(
+        "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 30",
+        (merchant_id,),
+    ).fetchall()
+    inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)] or [cf.avg_daily_inflow]
+
+    kfs, schedule = build_kfs_and_schedule(
+        sanctioned_amount=sanctioned,
+        avg_daily_inflow=cf.avg_daily_inflow,
+        net_monthly_surplus=cf.net_monthly_surplus,
+        tenure_days=tenure,
+        start_date=now,
+        daily_inflow_series=inflow_series,
+    )
+
+    kfs["assessment_context"] = context(merchant_id)
+    kfs.update(terms_version=uuid.uuid4().hex, consent_version=require_consent(merchant_id), policy_version=POLICY_VERSION)
+    return kfs, schedule
+
+
 @router.get("/merchants")
 def list_merchants(request: Request) -> List[Dict[str, Any]]:
     conn = get_connection()
@@ -93,6 +140,7 @@ def get_merchant(merchant_id: str) -> Dict[str, Any]:
 
 
 @router.post("/merchants/{merchant_id}/qr-upload")
+@atomic_command
 def upload_merchant_qr_csv(merchant_id: str, payload: QrCsvUploadPayload) -> Dict[str, Any]:
     require_consent(merchant_id)
     conn = get_connection()
@@ -129,10 +177,10 @@ def upload_merchant_qr_csv(merchant_id: str, payload: QrCsvUploadPayload) -> Dic
         raise HTTPException(status_code=422, detail=str(exc))
     parsed_rows = list(parsed.values())
 
-    conn.execute("DELETE FROM qr_transactions WHERE merchant_id = ?", (merchant_id,))
+    conn.execute("DELETE FROM uploaded_qr_days WHERE merchant_id = ?", (merchant_id,))
     conn.executemany(
-        "INSERT INTO qr_transactions (merchant_id, tx_date, inflow_amount, tx_count) VALUES (?, ?, ?, ?)",
-        parsed_rows,
+        "INSERT INTO uploaded_qr_days VALUES (?, ?, ?, ?)",
+        [(mid, day, round(amount * 100), count) for mid, day, amount, count in parsed_rows],
     )
     conn.commit()
     conn.close()
@@ -150,15 +198,42 @@ def list_suppliers() -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+def consent_changed(conn,payload,cid,granted):
+    from .services.consent import SCOPE
+    if payload.scope != SCOPE:
+        return
+    invalidated=conn.execute("""UPDATE credit_opportunities SET status='EXPIRED'
+        WHERE merchant_id=? AND status IN ('READY','SNOOZED') RETURNING id""",(payload.merchant_id,)).fetchall()
+    for row in invalidated:
+        emit(conn,"opportunity","OpportunityExpired",payload.merchant_id,{"opportunity_id":row["id"]},cid)
+        emit(conn,"notifications","OpportunityWithdrawn",payload.merchant_id,{"opportunity_id":row["id"]},cid)
+    for table in ("merchant_financial_profiles","merchant_procurement_profiles","notification_inbox","supplier_orders"):
+        conn.execute(f"DELETE FROM {table} WHERE merchant_id=?", (payload.merchant_id,))
+    conn.execute("DELETE FROM scheduled_signals WHERE merchant_id=?", (payload.merchant_id,))
+    if granted:
+        from .services.triggers import FESTIVAL_CALENDAR
+        merchant = conn.execute("SELECT city,category FROM merchants WHERE id=?", (payload.merchant_id,)).fetchone()
+        for event in FESTIVAL_CALENDAR:
+            if event["date"] >= date.today() and "Maharashtra" in merchant["city"] and any(
+                category in merchant["category"] for category in ("Kirana","Grocery")):
+                due = event["date"] - timedelta(days=int(os.getenv("FESTIVAL_LEAD_DAYS","14")))
+                conn.execute("INSERT INTO scheduled_signals VALUES (?,?,?,?,?)",
+                    (payload.merchant_id,cid,event["festival_name"],due.isoformat(),event["date"].isoformat()))
+    emit(conn,"consent","ConsentGranted" if granted else "ConsentWithdrawn",payload.merchant_id,{},cid)
+
+
 @router.post("/consent")
+@atomic_command
 def record_consent(payload: ConsentPayload) -> Dict[str, Any]:
     conn = get_connection()
+    lock_merchant(conn, payload.merchant_id)
     cid = f"CON-{uuid.uuid4().hex[:8].upper()}"
     now_iso = datetime.now(timezone.utc).isoformat()
     conn.execute(
         "INSERT INTO consent_records (id, merchant_id, scope, granted, granted_at) VALUES (?, ?, ?, ?, ?)",
         (cid, payload.merchant_id, payload.scope, 1 if payload.granted else 0, now_iso),
     )
+    consent_changed(conn, payload, cid, payload.granted)
     conn.commit()
     conn.close()
     log_audit("merchant", payload.merchant_id, "CONSENT_UPDATED", "consent", cid, payload.model_dump())
@@ -166,14 +241,17 @@ def record_consent(payload: ConsentPayload) -> Dict[str, Any]:
 
 
 @router.post("/consent/withdraw")
+@atomic_command
 def withdraw_consent(payload: ConsentPayload) -> Dict[str, Any]:
     conn = get_connection()
+    lock_merchant(conn, payload.merchant_id)
     cid = f"CON-{uuid.uuid4().hex[:8].upper()}"
     now_iso = datetime.now(timezone.utc).isoformat()
     conn.execute(
         "INSERT INTO consent_records (id, merchant_id, scope, granted, granted_at) VALUES (?, ?, ?, ?, ?)",
         (cid, payload.merchant_id, payload.scope, 0, now_iso),
     )
+    consent_changed(conn, payload, cid, False)
     conn.commit()
     conn.close()
     log_audit("merchant", payload.merchant_id, "CONSENT_WITHDRAWN", "consent", cid, {"scope": payload.scope, "granted": False})
@@ -181,17 +259,20 @@ def withdraw_consent(payload: ConsentPayload) -> Dict[str, Any]:
 
 
 @router.post("/applications")
+@atomic_command
 def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
     require_consent(payload.merchant_id)
     source, saved = validate_snapshot(payload.snapshot_id, payload.merchant_id)
     if any(source[field] != getattr(payload, field) for field in ("supplier_id", "invoice_number", "own_funds", "items")):
         raise HTTPException(409, "Confirmed order differs from assessed order")
+    if saved["safe_loan_limit"] != payload.safe_loan_limit:
+        raise HTTPException(409, "Borrowing ceiling differs from confirmed assessment")
+    requested_tenure = source.get("tenure_days")
     if payload.own_funds < 0 or payload.safe_loan_limit < 0:
         raise HTTPException(422, "Amounts must be non-negative")
     try:
         items = [InvoiceItem(**item) for item in payload.items]
-        cf_pre = analyze_cashflow(payload.merchant_id)
-        canonical = optimize_order(items, payload.own_funds, min(payload.safe_loan_limit, compute_affordability(payload.merchant_id).recommended_safe_loan))
+        canonical = optimize_order(items, payload.own_funds, min(payload.safe_loan_limit, inventory_ceiling(payload.merchant_id, requested_tenure)))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     for field in ("original_total", "requested_loan", "optimised_total", "optimised_loan", "savings_amount", "safe_loan_limit"):
@@ -200,11 +281,10 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
     payload.optimised_items = [item.model_dump() for item in canonical.optimised_items]
     payload.explanations = canonical.explanations
     conn = get_connection()
-    if not is_postgres():
-        conn.execute("BEGIN IMMEDIATE")
-    else:
-        conn.execute("SELECT id FROM merchants WHERE id = ? FOR UPDATE", (payload.merchant_id,))
-    active = conn.execute("SELECT id FROM credit_applications WHERE merchant_id = ? AND status NOT IN ('REJECTED', 'CLOSED')", (payload.merchant_id,)).fetchone()
+    lock_merchant(conn, payload.merchant_id)
+    validate_snapshot(payload.snapshot_id, payload.merchant_id)
+    expire_reservations(conn, payload.merchant_id)
+    active = conn.execute("SELECT id FROM credit_applications WHERE merchant_id = ? AND status NOT IN ('REJECTED', 'CLOSED', 'CANCELLED', 'EXPIRED')", (payload.merchant_id,)).fetchone()
     if active:
         conn.close()
         raise HTTPException(409, "An active application already reserves this merchant's capacity")
@@ -220,30 +300,15 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
     if any(flag["severity"] == "high" for flag in payload.anomalies):
         conn.close()
         raise HTTPException(409, "High severity invoice findings require review")
-    app_id = f"APP-{datetime.now(timezone.utc).year}-{uuid.uuid4().hex[:4].upper()}"
+    app_id = f"APP-{datetime.now(timezone.utc).year}-{uuid.uuid4().hex}"
     now = datetime.now(timezone.utc)
     now_iso = now.isoformat()
     initial_status = "PENDING_LENDER_REVIEW"
     kfs_obj = None
 
-    if payload.auto_sanction and canonical.optimised_loan > 0:
-        m_row = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (payload.merchant_id,)).fetchone()
-        if m_row and m_row["kyc_status"] == "VERIFIED":
-            qr_rows = conn.execute(
-                "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 30",
-                (payload.merchant_id,),
-            ).fetchall()
-            inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)]
-            avg_inflow = sum(inflow_series) / len(inflow_series) if inflow_series else 0.0
-            if avg_inflow > 0:
-                kfs_obj, schedule = build_kfs_and_schedule(
-                    sanctioned_amount=canonical.optimised_loan,
-                    avg_daily_inflow=avg_inflow,
-                    net_monthly_surplus=cf_pre.net_monthly_surplus,
-                    start_date=now,
-                    daily_inflow_series=inflow_series,
-                )
-                initial_status = "APPROVED_PENDING_ACCEPTANCE"
+    if os.getenv("DEMO_POLICY_APPROVAL") == "true" and canonical.optimised_loan > 0:
+        kfs_obj, schedule = approval_terms(conn, payload.merchant_id, canonical.optimised_loan, requested_tenure, now)
+        initial_status = "APPROVED_PENDING_ACCEPTANCE"
 
     conn.execute(
         """
@@ -277,7 +342,12 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
             now_iso,
         ),
     )
+    conn.execute("UPDATE credit_applications SET requested_tenure_days=? WHERE id=?", (requested_tenure,app_id))
+    conn.execute("INSERT INTO credit_reservations VALUES (?,?)", (app_id,(now + timedelta(minutes=30)).isoformat()))
+    emit(conn,"credit","ApplicationSubmitted",payload.merchant_id,{"application_id":app_id})
+    emit(conn,"credit","CapacityReserved",payload.merchant_id,{"application_id":app_id})
     if kfs_obj:
+        emit(conn,"credit","TermsApproved",payload.merchant_id,{"application_id":app_id})
         repay_rows = [
             (app_id, row["due_date"], row["amount_due"], 0.0, row["channel"], row["status"])
             for row in schedule
@@ -303,8 +373,9 @@ def list_applications() -> List[Dict[str, Any]]:
     rows = conn.execute(
         """
         SELECT a.*, m.name as merchant_name, m.business_name, m.kyc_status, m.credit_score,
-               s.name as supplier_name, s.upi_vpa as supplier_upi
+               s.name as supplier_name, s.upi_vpa as supplier_upi, b.evidence, b.requested_tenure
         FROM credit_applications a
+        LEFT JOIN business_requests b ON b.application_id=a.id
         LEFT JOIN merchants m ON a.merchant_id = m.id
         LEFT JOIN suppliers s ON a.supplier_id = s.id
         ORDER BY a.created_at DESC
@@ -338,13 +409,16 @@ def list_applications() -> List[Dict[str, Any]]:
 
 
 @router.post("/applications/{app_id}/decide")
+@atomic_command
 def decide_application(
     app_id: str,
     payload: LenderDecisionPayload,
     idempotency_key: Optional[str] = Header(default=None, alias="Idempotency-Key"),
 ) -> Dict[str, Any]:
     conn = get_connection()
+    lock_application(conn, app_id)
     if idempotency_key:
+        idempotency_key = app_id + "/" + idempotency_key
         existing_idem = conn.execute(
             "SELECT response_json FROM idempotency_keys WHERE key = ? AND endpoint = ?",
             (idempotency_key, f"/db/applications/{app_id}/decide"),
@@ -380,6 +454,8 @@ def decide_application(
                 "INSERT OR IGNORE INTO idempotency_keys (key, endpoint, response_json, created_at) VALUES (?, ?, ?, ?)",
                 (idempotency_key, f"/db/applications/{app_id}/decide", json.dumps({"request": payload.model_dump(), "response": res}), now_iso),
             )
+        conn.execute("DELETE FROM credit_reservations WHERE application_id=?",(app_id,))
+        emit(conn,"credit","ApplicationRejected",app_row["merchant_id"],{"application_id":app_id})
         conn.commit()
         conn.close()
         log_audit("lender", payload.actor_id, "LENDER_REJECTED", "credit_application", app_id, {"notes": payload.lender_notes})
@@ -390,34 +466,18 @@ def decide_application(
     if decision == "ADJUST" and payload.adjusted_loan is None:
         conn.close()
         raise HTTPException(422, "Adjusted amount required")
-    if sanctioned <= 0 or sanctioned > app_row["optimised_loan"]:
+    if sanctioned <= 0 or Decimal(str(sanctioned)) > Decimal(str(app_row["optimised_loan"])):
         conn.close()
         raise HTTPException(409, "Amount exceeds confirmed financing need")
-    if sanctioned != app_row["optimised_loan"]:
+    if Decimal(str(sanctioned)) != Decimal(str(app_row["optimised_loan"])):
         conn.close()
         raise HTTPException(409, "Changed financing requires a revised merchant order")
-    aff = compute_affordability(app_row["merchant_id"])
-    cf = analyze_cashflow(app_row["merchant_id"])
-    tenure = payload.tenure_days or aff.recommended_tenure_days
-    if aff.eligibility_status != "ELIGIBLE_FOR_REVIEW" or sanctioned > max_safe_loan_for_tenure(cf.net_monthly_surplus, tenure):
-        conn.close()
-        raise HTTPException(409, "Current affordability does not support these terms")
-    qr_rows = conn.execute(
-        "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 30",
-        (app_row["merchant_id"],),
-    ).fetchall()
-    inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)] or [cf.avg_daily_inflow]
-
-    kfs, schedule = build_kfs_and_schedule(
-        sanctioned_amount=sanctioned,
-        avg_daily_inflow=cf.avg_daily_inflow,
-        net_monthly_surplus=cf.net_monthly_surplus,
-        tenure_days=tenure,
-        start_date=now,
-        daily_inflow_series=inflow_series,
-    )
-
-    kfs["assessment_context"] = context(app_row["merchant_id"])
+    business = conn.execute("SELECT requested_tenure FROM business_requests WHERE application_id=?", (app_id,)).fetchone()
+    selected_tenure = business["requested_tenure"] if business else app_row["requested_tenure_days"]
+    if selected_tenure and payload.tenure_days and payload.tenure_days != selected_tenure:
+        raise HTTPException(409, "Merchant must confirm a revised tenure")
+    tenure = selected_tenure or payload.tenure_days
+    kfs, schedule = approval_terms(conn, app_row["merchant_id"], sanctioned, tenure, now)
     updated = conn.execute(
         "UPDATE credit_applications SET status = ?, optimised_loan = ?, kfs_json = ?, lender_notes = ?, updated_at = ? WHERE id = ? AND status = 'PENDING_LENDER_REVIEW'",
         ("APPROVED_PENDING_ACCEPTANCE", sanctioned, json.dumps(kfs), payload.lender_notes or "Approved & KFS issued.", now_iso, app_id),
@@ -436,6 +496,7 @@ def decide_application(
         repay_rows,
     )
 
+    emit(conn,"credit","TermsApproved",app_row["merchant_id"],{"application_id":app_id})
     res = {"id": app_id, "status": "APPROVED_PENDING_ACCEPTANCE", "kfs": kfs}
     if idempotency_key:
         conn.execute(
@@ -480,38 +541,58 @@ class RepaymentEvent(BaseModel):
 
 
 @router.post("/repayments/{repay_id}/simulate-pay")
+@atomic_command
 def simulate_repayment(repay_id: int, payload: Optional[RepaymentEvent] = None):
     conn = get_connection()
-    if not is_postgres():
-        conn.execute("BEGIN IMMEDIATE")
+    lock_application(conn, app_id=None, repayment_id=repay_id)
     row = conn.execute("SELECT * FROM repayments WHERE id = ?" + (" FOR UPDATE" if is_postgres() else ""), (repay_id,)).fetchone()
     if not row:
         conn.close()
         raise HTTPException(404, "Repayment record not found")
-    app = conn.execute("SELECT status FROM credit_applications WHERE id = ?", (row["application_id"],)).fetchone()
+    app = conn.execute("SELECT status,merchant_id,kfs_json FROM credit_applications WHERE id = ?", (row["application_id"],)).fetchone()
     if app["status"] not in ("DISBURSED", "SIMULATED_DISBURSED", "REPAYING", "CLOSED"):
         conn.close()
         raise HTTPException(409, "Payout has not been released")
-    amount = payload.amount if payload else round(row["amount_due"] - row["amount_paid"], 2)
+    due = Decimal(str(row["amount_due"]))
+    previous = Decimal(str(row["amount_paid"]))
+    balance = due - previous
+    requested = Decimal(str(payload.amount)) if payload else balance
     event_id = payload.event_id if payload else f"full-payment-{repay_id}"
     prior = conn.execute("SELECT * FROM repayment_events WHERE event_id = ?", (event_id,)).fetchone()
     if prior:
-        conn.close()
-        if prior["repayment_id"] != repay_id or payload and prior["amount"] != amount:
+        if prior["repayment_id"] != repay_id or payload and Decimal(str(prior["amount"])) != requested:
             raise HTTPException(409, "Payment event reused with different values")
-        return {"id": repay_id, "status": row["status"], "amount_paid": row["amount_paid"]}
-    balance = round(row["amount_due"] - row["amount_paid"], 2)
-    if amount > balance:
-        conn.close()
-        raise HTTPException(422, "Payment exceeds outstanding balance")
-    paid = round(row["amount_paid"] + amount, 2)
-    status = "PAID" if paid == row["amount_due"] else "SHORTFALL"
-    conn.execute("INSERT INTO repayment_events VALUES (?, ?, ?, ?)", (event_id, repay_id, amount, datetime.now(timezone.utc).isoformat()))
+        if prior["response_json"]:
+            return json.loads(prior["response_json"])
+        return {"id": repay_id, "status": row["status"], "amount_paid": float(previous)}
+    if requested.quantize(Decimal("0.01")) != requested or requested > balance:
+        raise HTTPException(422, "Payment exceeds balance or paise precision")
+    amount = float(requested)
+    paid = float(previous + requested)
+    status = "PAID" if previous + requested == due else "SHORTFALL"
+    response = {"id":repay_id,"status":status,"amount_paid":paid,"balance":float(balance-requested)}
+    inserted=conn.execute("INSERT OR IGNORE INTO repayment_events(event_id,repayment_id,amount,created_at,response_json) VALUES (?,?,?,?,?)",
+        (event_id,repay_id,amount,datetime.now(timezone.utc).isoformat(),json.dumps(response)))
+    if not inserted.rowcount:
+        raise HTTPException(409,"Payment event already used")
+
     conn.execute("UPDATE repayments SET amount_paid = ?, status = ? WHERE id = ?", (paid, status, repay_id))
+    app_id = row["application_id"]
+    remaining = conn.execute("SELECT id FROM repayments WHERE application_id=? AND amount_paid < amount_due LIMIT 1",(app_id,)).fetchone()
+    emit(conn,"credit","RepaymentRecorded",app["merchant_id"],{"application_id":app_id,"amount_paise":round(amount*100)})
+    if not remaining and app["status"] != "CLOSED":
+        settled = conn.execute("SELECT SUM(amount_paid) AS total FROM repayments WHERE application_id=?",(app_id,)).fetchone()["total"]
+        agreed = json.loads(app["kfs_json"] or "{}").get("total_repayable")
+        if agreed is None or round(Decimal(str(settled)),2) != Decimal(str(agreed)):
+            raise HTTPException(409,"Repayment schedule requires reconciliation with accepted terms")
+        conn.execute("UPDATE repayments SET status='PAID' WHERE application_id=?", (app_id,))
+        conn.execute("UPDATE credit_applications SET status='CLOSED',updated_at=? WHERE id=?", (datetime.now(timezone.utc).isoformat(),app_id))
+        conn.execute("DELETE FROM credit_reservations WHERE application_id=?", (app_id,))
+        emit(conn,"credit","LoanClosed",app["merchant_id"],{"application_id":app_id})
     conn.commit()
     conn.close()
     log_audit("system", "SIMULATED_SETTLEMENT", "REPAYMENT_CAPTURED", "repayment", str(repay_id), {"amount": amount, "event_id": event_id})
-    return {"id": repay_id, "status": status, "amount_paid": paid, "balance": round(row["amount_due"] - paid, 2)}
+    return response
 
 
 @router.get("/audit-logs")
@@ -528,8 +609,10 @@ def list_audit_logs() -> List[Dict[str, Any]]:
 
 
 @router.get("/applications/{app_id}")
+@atomic_command
 def application_detail(app_id: str, request: Request):
     conn = get_connection()
+    lock_application(conn, app_id)
     row = conn.execute("SELECT * FROM credit_applications WHERE id = ?", (app_id,)).fetchone()
     conn.close()
     if not row:
@@ -540,21 +623,29 @@ def application_detail(app_id: str, request: Request):
 
 
 @router.post("/applications/{app_id}/accept")
-def accept_terms(app_id: str, request: Request):
+@atomic_command
+def accept_terms(app_id: str, request: Request, terms_version: str):
     if request.headers.get("x-actor-role") != "merchant":
         raise HTTPException(403, "Merchant acceptance required")
     conn = get_connection()
+    lock_application(conn, app_id)
     row = conn.execute("SELECT * FROM credit_applications WHERE id = ?", (app_id,)).fetchone()
     if not row or row["merchant_id"] != request.headers.get("x-actor-id"):
         conn.close()
         raise HTTPException(403, "Merchant ownership mismatch")
+    terms = json.loads(row["kfs_json"] or "{}")
+    if terms.get("terms_version") != terms_version:
+        raise HTTPException(409, "Terms version changed")
     if row["status"] == "SIMULATED_DISBURSED":
         conn.close()
         return {"id": app_id, "status": "SIMULATED_DISBURSED"}
     require_consent(row["merchant_id"])
     terms = json.loads(row["kfs_json"] or "{}")
     supplier = conn.execute("SELECT verified FROM suppliers WHERE id = ?", (row["supplier_id"],)).fetchone()
-    if terms.get("assessment_context") != context(row["merchant_id"]) or not supplier or not supplier["verified"]:
+    if terms.get("policy_version") != POLICY_VERSION or terms.get("consent_version") != require_consent(row["merchant_id"]):
+        raise HTTPException(409, "Consent or policy changed")
+    approval_terms(conn, row["merchant_id"], terms["sanctioned_amount"], terms["tenure_days"], datetime.now(timezone.utc))
+    if terms.get("assessment_context") != context(row["merchant_id"]) or (row["product_type"] == "inventory" and (not supplier or not supplier["verified"])):
         conn.close()
         raise HTTPException(409, "Financial data or supplier changed. New review required")
     now = datetime.now(timezone.utc).isoformat()
@@ -563,7 +654,104 @@ def accept_terms(app_id: str, request: Request):
         conn.close()
         raise HTTPException(409, "No final terms awaiting acceptance")
     conn.execute("INSERT INTO payouts (id, application_id, supplier_id, amount, utr_reference, status, disbursed_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ("PAY-" + uuid.uuid4().hex, app_id, row["supplier_id"], row["optimised_loan"], "SIM-" + uuid.uuid4().hex, "SIMULATED_DISBURSED", now))
+        ("PAY-" + uuid.uuid4().hex, app_id, row["supplier_id"] or "", row["optimised_loan"], "SIM-" + uuid.uuid4().hex, "SIMULATED_DISBURSED", now))
+    if row["product_type"] == "business_expense":
+        conn.execute("UPDATE payouts SET beneficiary_type='merchant' WHERE application_id=?", (app_id,))
+    emit(conn,"credit","TermsAccepted",row["merchant_id"],{"application_id":app_id})
+    emit(conn,"credit","PayoutSimulated",row["merchant_id"],{"application_id":app_id})
     conn.commit()
     conn.close()
     return {"id": app_id, "status": "SIMULATED_DISBURSED"}
+
+
+@router.post("/applications/{app_id}/cancel")
+@atomic_command
+def cancel_application(app_id: str, request: Request):
+    conn = get_connection()
+    lock_application(conn, app_id)
+    merchant = request.headers.get("x-actor-id")
+    if request.headers.get("x-actor-role") != "merchant":
+        raise HTTPException(403, "Merchant required")
+    changed = conn.execute("""UPDATE credit_applications SET status='CANCELLED'
+        WHERE id=? AND merchant_id=? AND status IN ('APPROVED_PENDING_ACCEPTANCE','PENDING_LENDER_REVIEW')""",(app_id,merchant))
+    if not changed.rowcount:
+        raise HTTPException(409,"No pending application to cancel")
+    conn.execute("DELETE FROM credit_reservations WHERE application_id=?",(app_id,))
+    emit(conn,"credit","ApplicationCancelled",merchant,{"application_id":app_id})
+    return {"id":app_id,"status":"CANCELLED"}
+
+
+@router.post("/merchants/{merchant_id}/opportunities/{opportunity_id}/dismiss")
+@atomic_command
+def dismiss(merchant_id: str, opportunity_id: str):
+    conn = get_connection()
+    lock_merchant(conn,merchant_id)
+    changed=conn.execute("UPDATE credit_opportunities SET status='DISMISSED',version=version+1 WHERE merchant_id=? AND id=? AND status='READY'",(merchant_id,opportunity_id))
+    if not changed.rowcount:
+        raise HTTPException(409,"Opportunity already inactive")
+    emit(conn,"notifications","OpportunityWithdrawn",merchant_id,{"opportunity_id":opportunity_id})
+    return {"status":"DISMISSED"}
+
+
+@router.get("/merchants/{merchant_id}/notifications")
+def notifications(merchant_id: str):
+    consent=require_consent(merchant_id)
+    conn=get_connection()
+    try:
+        rows=conn.execute("""SELECT n.event_id,n.created_at,o.id AS opportunity_id,o.evidence,o.expires_at
+            FROM notification_inbox n JOIN credit_opportunities o ON n.opportunity_id=o.id
+            WHERE o.merchant_id=? AND o.consent_version=? AND o.status='READY' AND o.expires_at>?
+            ORDER BY n.created_at DESC LIMIT 25""",(merchant_id,consent,datetime.now(timezone.utc).isoformat())).fetchall()
+        return [{**dict(row),"evidence":json.loads(row["evidence"])} for row in rows]
+    finally:
+        conn.close()
+
+
+@router.post("/merchants/{merchant_id}/opportunities/{opportunity_id}/snooze")
+@atomic_command
+def snooze(merchant_id: str,opportunity_id: str):
+    conn=get_connection()
+    lock_merchant(conn,merchant_id)
+    changed=conn.execute("""UPDATE credit_opportunities SET status='SNOOZED',snoozed_until=?,version=version+1
+        WHERE merchant_id=? AND id=? AND status='READY'""",((datetime.now(timezone.utc)+timedelta(hours=1)).isoformat(),merchant_id,opportunity_id))
+    if not changed.rowcount:
+        raise HTTPException(409,"Opportunity inactive")
+    return {"status":"SNOOZED"}
+
+
+@router.post("/merchants/{merchant_id}/preferences")
+@atomic_command
+def preferences(merchant_id: str, enabled: bool):
+    conn=get_connection()
+    lock_merchant(conn,merchant_id)
+    conn.execute("""INSERT INTO merchant_preferences VALUES (?,?) ON CONFLICT(merchant_id)
+        DO UPDATE SET notifications_enabled=excluded.notifications_enabled""",(merchant_id,int(enabled)))
+    if not enabled:
+        conn.execute("UPDATE credit_opportunities SET status='DISMISSED' WHERE merchant_id=? AND status IN ('READY','SNOOZED')",(merchant_id,))
+    return {"notifications_enabled":enabled}
+
+
+@router.get("/stream-status")
+def stream_status(request: Request):
+    if request.headers.get("x-actor-role") != "admin":
+        raise HTTPException(403,"Admin required")
+    from .services.cache import client
+    from redis import RedisError
+    conn=get_connection()
+    try:
+        pending=conn.execute("SELECT COUNT(*) AS n FROM outbox_events WHERE published=0").fetchone()["n"]
+        last=conn.execute("SELECT envelope FROM outbox_events WHERE published=1 ORDER BY version DESC LIMIT 1").fetchone()
+        processed=conn.execute("SELECT consumer_name,COUNT(*) AS processed FROM consumer_inbox GROUP BY consumer_name").fetchall()
+    finally:
+        conn.close()
+    cache=client()
+    metrics={"status":"disabled"}
+    if cache:
+        try:
+            stats=cache.info("stats")
+            metrics=dict(status="connected",hits=stats["keyspace_hits"],misses=stats["keyspace_misses"])
+        except RedisError:
+            metrics={"status":"unavailable"}
+    event=json.loads(last["envelope"]) if last else {}
+    return dict(unpublished=pending,processed=[dict(r) for r in processed],cache=metrics,
+        sample_published_event={k:event.get(k) for k in ("event_id","event_type","produced_at")})
