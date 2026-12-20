@@ -47,10 +47,15 @@ export const api = {
     if (merchantId) activeMerchantId = merchantId;
   },
   getApplication: (id) => request(`/workflow/applications/${id}`),
-  acceptTerms: (id) => request(`/workflow/applications/${id}/accept`, { method: "POST" }),
+  cancelApplication: id => request(`/workflow/applications/${id}/cancel`, { method: "POST" }),
+  productOptions: need => request("/workflow/product-options",{method:"POST",body:JSON.stringify(need)}),
+  businessApplication: expense => request("/workflow/business-applications",{method:"POST",body:JSON.stringify(expense)}),
+  acceptTerms: (id, version) => request(`/workflow/applications/${id}/accept?terms_version=${encodeURIComponent(version)}`, { method: "POST" }),
   getMerchants: () => request("/merchants", {}, "admin"),
   getMerchantDetail: (id) => request(`/merchants/${id}`),
   getSuppliers: () => request("/suppliers"),
+  recentOrder: id => request(`/workflow/merchants/${id}/recent-order`),
+  changeOpportunity: (id,op,action) => request(`/workflow/merchants/${id}/opportunities/${op}/${action}`,{method:"POST"}),
   getTrigger: (merchantId) => request(`/workflow/triggers/${merchantId}`),
   extractInvoice: (payload) =>
     request("/workflow/extract", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
@@ -97,6 +102,7 @@ export const api = {
   getRepayments: (appId) => request(`/repayments${appId ? `?application_id=${appId}` : ""}`, {}, "lender"),
   simulateRepayment: (repayId) => request(`/repayments/${repayId}/simulate-pay`, { method: "POST" }, "lender"),
   getAuditLogs: () => request("/audit-logs", {}, "admin"),
+  streamStatus: () => request("/stream-status",{},"admin"),
   getPilotMetrics: () => request("/pilot/metrics", {}, "admin"),
   getBacktest: () => request("/backtest", {}, "admin"),
 };

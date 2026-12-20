@@ -10,6 +10,7 @@ export default function OrderOptimiserStep({
   setOptimisation,
   onSubmitted,
 }) {
+  const [fullOptions, setFullOptions] = useState([]);
   const [items, setItems] = useState(extraction.items);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -95,28 +96,42 @@ export default function OrderOptimiserStep({
     runOptimisation(updated);
   };
 
-  const handleConfirm = async () => {
+  useEffect(() => {
+    let active = true;
+    const need = Math.round(Math.max(0,extraction.total_amount-merchant.cash_in_hand)*100);
+    setFullOptions([]);
+    if (need > 0) api.productOptions({merchant_id:merchant.id,purpose:"inventory",requested_paise:need})
+      .then(options => { if (active) setFullOptions(options); }).catch(e => { if(active) setError(e.message); });
+    return () => { active=false; };
+  },[merchant.id,merchant.cash_in_hand,extraction.total_amount]);
+
+  const handleConfirm = async (tenure) => {
     if (!optimisation) return;
     setSubmitting(true);
     setError("");
     try {
+      let confirmed=optimisation;
+      if (typeof tenure === "number") {
+        confirmed = await api.optimizeOrder({merchant_id:merchant.id,supplier_id:extraction.supplier_id,
+          invoice_number:extraction.invoice_number,own_funds:merchant.cash_in_hand,items,tenure_days:tenure});
+        if (confirmed.needs_optimisation) throw new Error("Affordability changed. Review the revised order.");
+      }
       const res = await api.confirmApplication({
-        snapshot_id: optimisation.snapshot_id,
+        snapshot_id: confirmed.snapshot_id,
         merchant_id: merchant.id,
         supplier_id: extraction.supplier_id,
         invoice_number: extraction.invoice_number,
-        original_total: optimisation.original_total,
-        own_funds: optimisation.own_funds,
-        requested_loan: optimisation.requested_loan,
-        safe_loan_limit: optimisation.safe_loan_limit,
-        optimised_total: optimisation.optimised_total,
-        optimised_loan: optimisation.optimised_loan,
-        savings_amount: optimisation.savings_amount,
+        original_total: confirmed.original_total,
+        own_funds: confirmed.own_funds,
+        requested_loan: confirmed.requested_loan,
+        safe_loan_limit: confirmed.safe_loan_limit,
+        optimised_total: confirmed.optimised_total,
+        optimised_loan: confirmed.optimised_loan,
+        savings_amount: confirmed.savings_amount,
         items,
-        optimised_items: optimisation.optimised_items,
+        optimised_items: confirmed.optimised_items,
         anomalies: extraction.anomalies || [],
-        explanations: optimisation.explanations,
-        auto_sanction: true,
+        explanations: confirmed.explanations,
       });
       onSubmitted(res);
     } catch (err) {
@@ -128,6 +143,14 @@ export default function OrderOptimiserStep({
 
   return (
     <div className="space-y-6">
+      {fullOptions.length > 0 && <section className="rounded-xl border bg-white p-4 text-sm">
+        <h2 className="font-bold">Finance the confirmed order in full</h2>
+        {fullOptions.map(o=><div className="mt-2" key={o.tenure_days}>
+          {o.tenure_days} days · fee ₹{o.fee} · interest ₹{o.interest} · total ₹{o.total_repayable}
+          {o.affordable ? <button disabled={submitting || loading || !optimisation} className="ml-3 underline"
+            onClick={()=>handleConfirm(o.tenure_days)}>Confirm full order</button> : <span> · Outside current policy limits</span>}
+        </div>)}
+      </section>}
       {/* Step 4: Affordability & Cash-Flow Summary */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">

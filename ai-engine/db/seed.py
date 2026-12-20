@@ -254,11 +254,12 @@ def seed_database() -> None:
     )
 
     repay_rows = []
-    for day_idx in range(1, 11):
+    for day_idx in range(1, 31):
         d = (now - timedelta(days=4) + timedelta(days=day_idx)).strftime("%Y-%m-%d")
         paid = 663.0 if day_idx <= 4 else 0.0
         st = "PAID" if day_idx <= 4 else "SCHEDULED"
-        repay_rows.append(("APP-2026-0901", d, 663.0, paid, "PAYTM_QR_AUTO_DEDUCT", st))
+        due = 663.0 if day_idx < 30 else kfs["total_repayable"] - 663.0 * 29
+        repay_rows.append(("APP-2026-0901", d, due, paid, "PAYTM_QR_AUTO_DEDUCT", st))
     conn.executemany(
         "INSERT INTO repayments (application_id, due_date, amount_due, amount_paid, channel, status) VALUES (?, ?, ?, ?, ?, ?)",
         repay_rows,

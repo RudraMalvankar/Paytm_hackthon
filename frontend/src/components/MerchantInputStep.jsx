@@ -12,6 +12,7 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
   const [mode, setMode] = useState("preset"); // preset | invoice | voice
   const [supplierId, setSupplierId] = useState("SUP-001");
   const [presetId, setPresetId] = useState("ramesh_festival");
+  const [recentOrder,setRecentOrder] = useState(null);
   const [trigger, setTrigger] = useState(null);
   const [rawText, setRawText] = useState(
     "Toor Dal & Basmati Rice | 10 | 1200\nFortune Sunflower Oil 15L | 5 | 2000\nBiscuits & Namkeen | 12 | 500\nFestival Dry Fruit Hampers | 7 | 1000"
@@ -24,6 +25,7 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
 
   useEffect(() => {
     let cancelled = false;
+    api.recentOrder(merchantId).then(order => { if (!cancelled) setRecentOrder(order); }).catch(() => {});
     api
       .getTrigger(merchantId)
       .then((data) => {
@@ -206,15 +208,15 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
                 </span>
                 {trigger.recommended_safe_loan && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                    ₹{trigger.recommended_safe_loan.toLocaleString()} Available
+                    ₹{trigger.recommended_safe_loan.toLocaleString()} indicative
                   </span>
                 )}
               </div>
               <p className="text-sm font-bold text-slate-900 mt-0.5">{trigger.headline}</p>
               <p className="text-xs text-slate-600 mt-0.5">
-                {trigger.detail}{" "}
+                {trigger.detail}{" "}{trigger.assessed_at && <time>{new Date(trigger.assessed_at).toLocaleString()}</time>}
                 {trigger.recommended_safe_loan && (
-                  <>Pre-Qualified Limit: <strong>₹{trigger.recommended_safe_loan.toLocaleString()}</strong> ({trigger.recommended_tenure_days}d).</>
+                  <>Indicative limit: <strong>₹{trigger.recommended_safe_loan.toLocaleString()}</strong> ({trigger.recommended_tenure_days}d).</>
                 )}
               </p>
             </div>
@@ -232,6 +234,16 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
         </div>
       )}
 
+      {recentOrder && <button type="button" className="text-sm underline" onClick={() => {
+        setMode("invoice"); setSupplierId(recentOrder.supplier_id);
+        setRawText(recentOrder.items.map(i => `${i.name} | ${i.qty} | ${i.unit_price}`).join("\n"));
+      }}>Review items from {recentOrder.order_id}</button>}
+      {trigger?.opportunity_id && <div className="flex gap-3">
+        {["dismiss","snooze"].map(action => <button key={action} type="button" className="text-sm underline" onClick={async () => {
+          try { await api.changeOpportunity(merchantId,trigger.opportunity_id,action); setTrigger(await api.getTrigger(merchantId)); }
+          catch (e) { setError(e.message); }
+        }}>{action === "snooze" ? "Remind me in one hour" : "Dismiss opportunity"}</button>)}
+      </div>}
       {/* Verified Supplier */}
       <div>
         <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">

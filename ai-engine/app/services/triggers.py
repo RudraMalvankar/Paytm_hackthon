@@ -1,7 +1,8 @@
 from datetime import date, timedelta
 from typing import Any, Dict, Optional
 from db.database import get_connection
-from .cashflow import analyze_cashflow, compute_affordability
+from .cache import summary
+from datetime import datetime,timezone
 from .consent import latest_consent
 
 
@@ -47,25 +48,6 @@ def _next_calendar_event(as_of: date) -> Dict[str, Any]:
     }
 
 
-def _compute_recent_sales_trend_pct(merchant_id: str) -> Optional[float]:
-    """Compare recent 7-day avg daily QR inflow vs prior 28-day avg daily QR inflow."""
-    conn = get_connection()
-    rows = conn.execute(
-        "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 35",
-        (merchant_id,),
-    ).fetchall()
-    conn.close()
-    if len(rows) < 21:
-        return None
-    amounts = [float(r["inflow_amount"]) for r in rows]
-    recent_7 = sum(amounts[:7]) / 7.0
-    prior = amounts[7:]
-    prior_avg = sum(prior) / len(prior)
-    if prior_avg <= 0:
-        return None
-    return round(((recent_7 - prior_avg) / prior_avg) * 100.0, 1)
-
-
 def get_merchant_trigger(merchant_id: str, as_of: Optional[date] = None) -> Dict[str, Any]:
     """
     Date-aware upcoming festival trigger.
@@ -83,8 +65,32 @@ def get_merchant_trigger(merchant_id: str, as_of: Optional[date] = None) -> Dict
     consent_rec = latest_consent(merchant_id)
     consented = bool(consent_rec and consent_rec["granted"])
 
-    if not consented:
-        return {
+    opportunity = None
+    if consented:
+        conn = get_connection()
+        try:
+            opportunity = conn.execute("""SELECT o.id,o.version,o.expires_at FROM credit_opportunities o
+                JOIN consent_records c ON c.merchant_id=o.merchant_id AND c.id=o.consent_version
+                WHERE o.merchant_id=? AND o.status='READY' AND o.expires_at>? AND c.id=?
+                AND NOT EXISTS(SELECT 1 FROM credit_applications a WHERE a.merchant_id=o.merchant_id
+                    AND a.status NOT IN ('REJECTED','CLOSED','EXPIRED','CANCELLED'))
+                ORDER BY o.expires_at DESC LIMIT 1""",(merchant_id,datetime.now(timezone.utc).isoformat(),consent_rec["id"])).fetchone()
+            if opportunity:
+                def load():
+                    result=conn.execute("SELECT evidence FROM credit_opportunities WHERE id=? AND version=? AND status='READY'",
+                        (opportunity["id"],opportunity["version"])).fetchone()
+                    import json
+                    return json.loads(result["evidence"]) if result else {}
+                evidence=summary(f"sb:v1:{merchant_id}:{consent_rec['id']}:{opportunity['id']}:{opportunity['version']}",load)
+                if evidence and latest_consent(merchant_id)["id"]==consent_rec["id"]:
+                    return {**evidence,"merchant_id":merchant_id,"business_name":row["business_name"],"city":row["city"],
+                        "opportunity_id":opportunity["id"],"evidence_type":"stream_profile","is_personalised":True,
+                        "headline":"Review your business financing need","detail":". ".join(evidence["reasons"]),
+                        "expires_at":opportunity["expires_at"],"festival_name":ev["festival_name"],"days_until":days_until,
+                        "event_date":ev["date"].isoformat(),"preset_id":ev["preset_id"],"expected_demand_lift_pct":None}
+        finally:
+            conn.close()
+    return {
             "merchant_id": merchant_id,
             "business_name": row["business_name"],
             "city": row["city"],
@@ -99,34 +105,7 @@ def get_merchant_trigger(merchant_id: str, as_of: Optional[date] = None) -> Dict
             "preset_id": ev["preset_id"],
             "evidence_type": "calendar_rule",
             "headline": f"{ev['festival_name']} in {days_until} days — plan your safe restock early.",
-            "detail": f"{ev['detail']} Grant QR consent in Step 2 to size a surplus-safe credit limit.",
+            "detail": f"{ev['detail']}",
             "is_personalised": False,
         }
 
-    trend_pct = _compute_recent_sales_trend_pct(merchant_id)
-    cf = analyze_cashflow(merchant_id)
-    aff = compute_affordability(merchant_id)
-    trend_note = (
-        f"Your last 7d QR inflows are {trend_pct:+.1f}% vs. prior 28d."
-        if trend_pct is not None
-        else "Based on your consented 60-day Paytm QR cash flow."
-    )
-
-    return {
-        "merchant_id": merchant_id,
-        "business_name": row["business_name"],
-        "city": row["city"],
-        "festival_name": ev["festival_name"],
-        "days_until": days_until,
-        "event_date": ev["date"].isoformat(),
-        "expires_at": ev["date"].isoformat(),
-        "expected_demand_lift_pct": trend_pct,
-        "recommended_safe_loan": aff.recommended_safe_loan,
-        "recommended_tenure_days": aff.recommended_tenure_days,
-        "avg_daily_inflow": cf.avg_daily_inflow,
-        "preset_id": ev["preset_id"],
-        "evidence_type": "consented_qr_trend",
-        "headline": f"{ev['festival_name']} in {days_until} days — safe restock plan ready.",
-        "detail": f"{ev['detail']} {trend_note}",
-        "is_personalised": True,
-    }

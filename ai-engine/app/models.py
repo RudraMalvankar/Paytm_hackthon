@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Literal, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -82,6 +82,7 @@ class AffordabilityResult(BaseModel):
 
 
 class OptimizeOrderRequest(BaseModel):
+    tenure_days: Optional[Literal[30,45,60]] = None
     model_config = ConfigDict(allow_inf_nan=False)
     merchant_id: str
     supplier_id: str = "SUP-001"

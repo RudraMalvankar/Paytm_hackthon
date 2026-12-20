@@ -32,7 +32,7 @@ from .models import (
 from .services.snapshots import save_snapshot
 from .services.anomaly import detect_anomalies
 from .services.backtest import run_synthetic_backtest
-from .services.cashflow import analyze_cashflow, compute_affordability
+from .services.cashflow import analyze_cashflow, compute_affordability, inventory_ceiling
 from .services.extraction import extract_invoice_items
 from .services.llm_client import (
     extract_items_from_image,
@@ -83,7 +83,9 @@ async def internal_access(request, call_next):
     if role == "merchant":
         import re
         match = re.search(r"/(?:merchants|cashflow|affordability|triggers)/([^/]+)", path)
-        body = await request.json() if request.method == "POST" and request.headers.get("content-type", "").startswith("application/json") else {}
+        body = await request.json() if request.method == "POST" and request.headers.get("content-type", "").startswith("application/json") and await request.body() else {}
+        if not isinstance(body, dict):
+            return JSONResponse({"detail":"Object body required"},status_code=422)
         targets = [body.get("merchant_id"), match.group(1) if match else None]
         if any(target and target != actor for target in targets):
             return JSONResponse({"detail": "Merchant ownership mismatch"}, status_code=403)
@@ -92,6 +94,12 @@ async def internal_access(request, call_next):
     return await call_next(request)
 
 
+from .ingestion import router as signal_router
+from .business import router as business_router
+from .profile_routes import router as profile_router
+app.include_router(profile_router)
+app.include_router(business_router)
+app.include_router(signal_router)
 app.include_router(db_router)
 
 
@@ -240,8 +248,7 @@ def api_affordability(merchant_id: str) -> AffordabilityResult:
 @app.post("/ai/optimize-order", response_model=OptimizeOrderResponse)
 def api_optimize_order(req: OptimizeOrderRequest) -> OptimizeOrderResponse:
     try:
-        aff = compute_affordability(req.merchant_id)
-        safe_limit = aff.recommended_safe_loan
+        safe_limit = inventory_ceiling(req.merchant_id, req.tenure_days)
         if req.safe_loan_limit is not None:
             safe_limit = min(safe_limit, req.safe_loan_limit)
     except ValueError as exc:

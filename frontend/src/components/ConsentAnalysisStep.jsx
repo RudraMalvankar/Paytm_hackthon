@@ -30,7 +30,7 @@ export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }
     try {
       const text = await file.text();
       const res = await api.uploadQrCsv(merchant.id, text);
-      setCsvNotice(`Imported ${res.days_imported} days (avg ₹${res.avg_daily_inflow.toLocaleString()}/day).`);
+      setCsvNotice(`Saved ${res.days_imported} unverified days (avg ₹${res.avg_daily_inflow.toLocaleString()}/day).`);
       loadQrHistory();
     } catch (err) {
       setError(err.message);
@@ -50,7 +50,8 @@ export default function ConsentAnalysisStep({ merchant, extraction, onAnalyzed }
     setLoading(true);
     setError("");
     try {
-      await api.recordConsent({
+      const detail = await api.getMerchantDetail(merchant.id);
+      if (!detail.consents.find(c => c.scope === "PAYTM_UPI_QR_HISTORY_60D")?.granted) await api.recordConsent({
         merchant_id: merchant.id,
         scope: "PAYTM_UPI_QR_HISTORY_60D",
         granted: true,

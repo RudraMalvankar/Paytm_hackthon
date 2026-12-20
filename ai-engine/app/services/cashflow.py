@@ -22,6 +22,12 @@ def analyze_cashflow(merchant_id: str, as_of: date | None = None) -> CashFlowSum
         "SELECT tx_date, inflow_amount FROM qr_transactions WHERE merchant_id = ? AND tx_date >= ? AND tx_date < ? ORDER BY tx_date ASC",
         (merchant_id, (as_of - timedelta(days=60)).isoformat(), as_of.isoformat()),
     ).fetchall()
+    outstanding = conn.execute("""
+        SELECT COALESCE(SUM(r.amount_due-r.amount_paid), 0) AS balance
+        FROM repayments r JOIN credit_applications a ON a.id=r.application_id
+        WHERE a.merchant_id=? AND a.status IN ('DISBURSED','SIMULATED_DISBURSED','REPAYING')
+        AND r.due_date < ? AND r.amount_paid < r.amount_due
+    """, (merchant_id, (as_of + timedelta(days=30)).isoformat())).fetchone()["balance"]
     conn.close()
 
     observations = {}
@@ -42,7 +48,7 @@ def analyze_cashflow(merchant_id: str, as_of: date | None = None) -> CashFlowSum
     conservative_gross_retention = round(monthly_projected * haircut * RETENTION_RATIO, 2)
 
     stated_obligations = round(
-        float(merchant["monthly_rent"]) + float(merchant["monthly_utilities"]) + float(merchant["existing_emi"]),
+        float(merchant["monthly_rent"]) + float(merchant["monthly_utilities"]) + float(merchant["existing_emi"]) + float(outstanding),
         2,
     )
     net_surplus = round(max(0.0, conservative_gross_retention - stated_obligations), 2)
@@ -64,25 +70,11 @@ def compute_affordability(merchant_id: str) -> AffordabilityResult:
     cf = analyze_cashflow(merchant_id)
     conn = get_connection()
     merchant = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (merchant_id,)).fetchone()
-    closed_row = conn.execute(
-        "SELECT COUNT(*) AS cnt FROM credit_applications WHERE merchant_id = ? AND status = 'CLOSED'",
-        (merchant_id,),
-    ).fetchone()
     conn.close()
 
     kyc_status = merchant["kyc_status"] if merchant else "UNKNOWN"
-    closed_cycles = int(closed_row["cnt"]) if closed_row else 0
-
     # Primary signal: consented QR cash-flow surplus & volatility CV (not credit bureau score)
     tenure_days, recommended = select_safe_tenure_and_limit(cf.net_monthly_surplus)
-    graduation_bonus_pct = 0
-    if closed_cycles > 0 and recommended > 0 and kyc_status == "VERIFIED":
-        graduation_bonus_pct = min(10, closed_cycles * 5)
-        graduated_raw = recommended * (1.0 + graduation_bonus_pct / 100.0)
-        # Keep total repayable strictly <= 85% of net surplus over tenure even after graduation
-        max_graduated = max_safe_loan_for_tenure(cf.net_monthly_surplus, tenure_days) * (0.85 / SURPLUS_REPAYMENT_CAP_RATIO)
-        recommended = float(int(min(graduated_raw, max_graduated) // 1000) * 1000)
-
     if kyc_status != "VERIFIED":
         recommended = 0.0
         risk_band = "MODERATE_HIGH"
@@ -112,9 +104,6 @@ def compute_affordability(merchant_id: str) -> AffordabilityResult:
         f"Conservative monthly retention is ₹{cf.conservative_monthly_inflow:,.0f}; after ₹{cf.stated_obligations:,.0f} stated obligations, net surplus is ₹{cf.net_monthly_surplus:,.0f}/mo.",
         f"Capping total repayment at ≤{int(SURPLUS_REPAYMENT_CAP_RATIO * 100)}% of net surplus over {tenure_days} days yields a safe ceiling of ₹{recommended:,.0f} (~{projected_daily_pct}% projected daily QR deduction, KYC: {kyc_status}).",
     ]
-    if graduation_bonus_pct > 0:
-        reasons.append(f"Graduation bonus: +{graduation_bonus_pct}% limit headroom unlocked from {closed_cycles} completed on-time cycle(s).")
-
     return AffordabilityResult(
         merchant_id=merchant_id,
         safe_loan_min=safe_min,
@@ -126,3 +115,11 @@ def compute_affordability(merchant_id: str) -> AffordabilityResult:
         eligibility_status=status,
         reasons=reasons,
     )
+
+
+def inventory_ceiling(merchant_id, tenure_days=None):
+    assessment = compute_affordability(merchant_id)
+    if not tenure_days or assessment.eligibility_status != "ELIGIBLE_FOR_REVIEW":
+        return assessment.recommended_safe_loan
+    from .kfs import max_safe_loan_for_tenure
+    return max_safe_loan_for_tenure(analyze_cashflow(merchant_id).net_monthly_surplus, tenure_days)

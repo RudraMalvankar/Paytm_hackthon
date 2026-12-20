@@ -151,7 +151,7 @@ export default function LenderDashboard() {
           {payouts.map((p) => (
             <div key={p.id} className="p-2.5 rounded-xl bg-slate-50 text-xs space-y-0.5">
               <div className="flex justify-between font-semibold text-slate-800">
-                <span>{p.supplier_name}</span>
+                <span>{p.beneficiary_type === "merchant" ? "Merchant business expense" : p.supplier_name}</span>
                 <span>₹{p.amount.toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-slate-500 font-mono text-[11px]">
@@ -176,7 +176,7 @@ export default function LenderDashboard() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  Invoice {selectedApp.invoice_number} • Verified Supplier: {selectedApp.supplier_name} ({selectedApp.supplier_upi})
+                  {selectedApp.product_type === "business_expense" ? <>{selectedApp.purpose} · {selectedApp.requested_tenure} days · {selectedApp.evidence}</> : <>Invoice {selectedApp.invoice_number} · {selectedApp.supplier_name} ({selectedApp.supplier_upi})</>}
                 </p>
               </div>
               <div className="text-right">
@@ -252,7 +252,7 @@ export default function LenderDashboard() {
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition"
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    Approve & Payout Supplier
+                    Approve terms for merchant acceptance
                   </button>
                   <button
                     onClick={() => handleDecision("ADJUST")}
