@@ -387,7 +387,7 @@ export default function OrderOptimiserStep({
                             fetchExplanation(optimisation, l.id);
                           }}
                           className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                            explainLang === l.id ? "bg-[#002970] text-white" : "bg-white text-slate-600 border border-slate-200"
+                            explainLang === l.id ? "bg-[#002970] !text-white" : "bg-white text-slate-700 border border-slate-200"
                           }`}
                         >
                           {l.label}
@@ -403,7 +403,7 @@ export default function OrderOptimiserStep({
                       type="button"
                       onClick={handlePlaySoundbox}
                       disabled={speaking}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#002970] text-white text-[11px] font-semibold hover:bg-blue-900 transition disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#002970] !text-white text-[11px] font-semibold hover:bg-blue-900 transition disabled:opacity-60"
                     >
                       <Volume2 className={`w-3.5 h-3.5 ${speaking ? "animate-pulse" : ""}`} />
                       {speaking ? "Playing Soundbox..." : "Play Soundbox Audio"}

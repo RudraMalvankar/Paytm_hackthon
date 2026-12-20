@@ -121,7 +121,7 @@ def get_merchant_trigger(merchant_id: str, as_of: Optional[date] = None) -> Dict
         "event_date": ev["date"].isoformat(),
         "expires_at": ev["date"].isoformat(),
         "expected_demand_lift_pct": trend_pct,
-        "recommended_safe_loan": aff.recommended_safe_loan if aff.eligible else 0.0,
+        "recommended_safe_loan": aff.recommended_safe_loan,
         "recommended_tenure_days": aff.recommended_tenure_days,
         "avg_daily_inflow": cf.avg_daily_inflow,
         "preset_id": ev["preset_id"],

@@ -190,6 +190,7 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
         raise HTTPException(422, "Amounts must be non-negative")
     try:
         items = [InvoiceItem(**item) for item in payload.items]
+        cf_pre = analyze_cashflow(payload.merchant_id)
         canonical = optimize_order(items, payload.own_funds, min(payload.safe_loan_limit, compute_affordability(payload.merchant_id).recommended_safe_loan))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
@@ -228,20 +229,21 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
     if payload.auto_sanction and canonical.optimised_loan > 0:
         m_row = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (payload.merchant_id,)).fetchone()
         if m_row and m_row["kyc_status"] == "VERIFIED":
-            cf = analyze_cashflow(payload.merchant_id)
             qr_rows = conn.execute(
                 "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 30",
                 (payload.merchant_id,),
             ).fetchall()
-            inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)] or [cf.avg_daily_inflow]
-            kfs_obj, schedule = build_kfs_and_schedule(
-                sanctioned_amount=canonical.optimised_loan,
-                avg_daily_inflow=cf.avg_daily_inflow,
-                net_monthly_surplus=cf.net_monthly_surplus,
-                start_date=now,
-                daily_inflow_series=inflow_series,
-            )
-            initial_status = "APPROVED_PENDING_ACCEPTANCE"
+            inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)]
+            avg_inflow = sum(inflow_series) / len(inflow_series) if inflow_series else 0.0
+            if avg_inflow > 0:
+                kfs_obj, schedule = build_kfs_and_schedule(
+                    sanctioned_amount=canonical.optimised_loan,
+                    avg_daily_inflow=avg_inflow,
+                    net_monthly_surplus=cf_pre.net_monthly_surplus,
+                    start_date=now,
+                    daily_inflow_series=inflow_series,
+                )
+                initial_status = "APPROVED_PENDING_ACCEPTANCE"
 
     conn.execute(
         """

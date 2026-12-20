@@ -188,10 +188,14 @@ router.post("/merchants/:id/qr-upload", requireRole("merchant", "admin"), async 
 
 router.post("/confirm", requireRole("merchant", "admin"), async (req, res) => {
   try {
-    const data = await proxyJson("/db/applications", {
-      method: "POST",
-      body: JSON.stringify(req.body),
-    });
+    const data = await proxyJson(
+      "/db/applications",
+      {
+        method: "POST",
+        body: JSON.stringify(req.body),
+      },
+      { timeoutMs: 30_000, retries: 0 }
+    );
     res.status(201).json(data);
   } catch (err) {
     res.status(err.status || 503).json({ error: err.message });
