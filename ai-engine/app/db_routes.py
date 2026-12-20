@@ -312,12 +312,19 @@ def list_applications() -> List[Dict[str, Any]]:
     ).fetchall()
     conn.close()
     result = []
+    consent_cache: Dict[str, Any] = {}
+    cf_cache: Dict[str, Any] = {}
     for r in rows:
-        consent = latest_consent(r["merchant_id"])
+        mid = r["merchant_id"]
+        if mid not in consent_cache:
+            consent_cache[mid] = latest_consent(mid)
+        consent = consent_cache[mid]
         if not consent or not consent["granted"]:
             continue
+        if mid not in cf_cache:
+            cf_cache[mid] = analyze_cashflow(mid)
+        cf = cf_cache[mid]
         d = dict(r)
-        cf = analyze_cashflow(r["merchant_id"])
         d["avg_daily_inflow"] = cf.avg_daily_inflow
         d["net_surplus"] = cf.net_monthly_surplus
         d["items"] = json.loads(d.pop("items_json"))

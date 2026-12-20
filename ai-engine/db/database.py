@@ -1,11 +1,14 @@
 import hashlib
 import json
 import os
+import queue
 import re
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
+
+_PG_POOL: queue.LifoQueue = queue.LifoQueue(maxsize=8)
 
 DB_PATH = Path(os.environ.get("STOCKBRIDGE_DB_PATH", Path(__file__).parent / "stockbridge.db"))
 SCHEMA_PATH = Path(__file__).parent / "schema.sql"
@@ -34,6 +37,7 @@ class PgConnectionWrapper:
 
     def __init__(self, conn: Any) -> None:
         self._conn = conn
+        self._closed = False
 
     def execute(self, sql: str, params: Iterable[Any] = ()) -> Any:
         pg_sql = _translate_sql_for_postgres(sql)
@@ -51,14 +55,32 @@ class PgConnectionWrapper:
         self._conn.commit()
 
     def close(self) -> None:
-        self._conn.close()
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._conn.rollback()
+            _PG_POOL.put_nowait(self._conn)
+        except Exception:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
 
 
 def get_connection() -> Any:
-    """Return a PostgreSQL (Neon) connection when DATABASE_URL is set, otherwise SQLite."""
+    """Return a pooled PostgreSQL (Neon) connection when DATABASE_URL is set, otherwise SQLite."""
     if is_postgres():
         import psycopg
         from psycopg.rows import dict_row
+
+        while not _PG_POOL.empty():
+            try:
+                pooled = _PG_POOL.get_nowait()
+                if not pooled.closed:
+                    return PgConnectionWrapper(pooled)
+            except queue.Empty:
+                break
 
         conn = psycopg.connect(_get_database_url(), row_factory=dict_row)
         return PgConnectionWrapper(conn)
