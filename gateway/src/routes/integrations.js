@@ -118,16 +118,16 @@ router.get("/stream-status", requireRole("admin"), async (_req,res) => {
 
 router.get("/pilot/metrics", async (_req, res) => {
   try {
-    const apps = await proxyJson("/db/applications");
-    const totalRequested = apps.reduce((s, a) => s + (a.requested_loan || 0), 0);
-    const totalSaved = apps.reduce((s, a) => s + (a.savings_amount || 0), 0);
+    const summary = await proxyJson("/db/pilot-summary");
+    const totalRequested = summary.total_requested || 0;
+    const totalSaved = summary.total_saved || 0;
     const borrowingReductionPct = totalRequested > 0 ? Number(((totalSaved / totalRequested) * 100).toFixed(1)) : 0.0;
 
     res.json({
       pilot_window_days: 60,
       target_merchants: 200,
       is_simulation: true,
-      live_applications_count: apps.length,
+      live_applications_count: summary.count || 0,
       label: "Local demo applications",
       total_borrowing_saved_inr: totalSaved,
       avg_borrowing_reduction_pct: borrowingReductionPct,

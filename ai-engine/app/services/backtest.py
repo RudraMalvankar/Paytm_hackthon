@@ -1,3 +1,4 @@
+from functools import lru_cache
 import random
 from typing import Any, Dict, List
 from ..models import InvoiceItem
@@ -90,6 +91,7 @@ def _simulate_cohort(seed: int, n_merchants: int, shock_drop_pct: float) -> Dict
     }
 
 
+@lru_cache(maxsize=8)
 def run_synthetic_backtest(seed: int = 42, n_merchants: int = 200) -> Dict[str, Any]:
     """
     Fixed-seed synthetic policy stress test across 10%, 20%, 30%, and 40% QR inflow shocks.

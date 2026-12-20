@@ -367,7 +367,22 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
     return {"id": app_id, "status": initial_status, "kfs": kfs_obj, "created_at": now_iso}
 
 
+@router.get("/pilot-summary")
+def pilot_summary() -> Dict[str, Any]:
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(requested_loan), 0) AS total_requested, COALESCE(SUM(savings_amount), 0) AS total_saved FROM credit_applications"
+    ).fetchone()
+    conn.close()
+    return {
+        "count": int(row["count"]),
+        "total_requested": float(row["total_requested"]),
+        "total_saved": float(row["total_saved"]),
+    }
+
+
 @router.get("/applications")
+@atomic_command
 def list_applications() -> List[Dict[str, Any]]:
     conn = get_connection()
     rows = conn.execute(

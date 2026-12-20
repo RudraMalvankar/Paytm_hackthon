@@ -105,9 +105,8 @@ def get_connection() -> Any:
         from psycopg.rows import dict_row
         with _POOL_LOCK:
             if _PG_POOL is None:
-                _PG_POOL = ConnectionPool(_get_database_url(), min_size=1,
-                    max_size=int(os.getenv("DB_POOL_SIZE", "12")), timeout=5, open=True,
-                    check=ConnectionPool.check_connection,
+                _PG_POOL = ConnectionPool(_get_database_url(), min_size=2,
+                    max_size=int(os.getenv("DB_POOL_SIZE", "12")), max_idle=180, timeout=5, open=True,
                     kwargs={"row_factory": dict_row})
         return PgConnectionWrapper(_PG_POOL.getconn())
 

@@ -65,9 +65,9 @@ def analyze_cashflow(merchant_id: str, as_of: date | None = None) -> CashFlowSum
     )
 
 
-def compute_affordability(merchant_id: str) -> AffordabilityResult:
+def compute_affordability(merchant_id: str, cf: CashFlowSummary | None = None) -> AffordabilityResult:
     """Derive safe loan ceiling and tenure from the 80% net-surplus repayment cap."""
-    cf = analyze_cashflow(merchant_id)
+    cf = cf or analyze_cashflow(merchant_id)
     conn = get_connection()
     merchant = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (merchant_id,)).fetchone()
     conn.close()
