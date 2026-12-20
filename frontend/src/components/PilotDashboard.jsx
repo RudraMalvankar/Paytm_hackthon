@@ -108,6 +108,7 @@ export default function PilotDashboard() {
                     <th className="py-2 px-3">QR Inflow Shock</th>
                     <th className="py-2 px-3">Baseline (50% Inflow) Approval / Shortfall</th>
                     <th className="py-2 px-3">StockBridge Approval / Shortfall</th>
+                    <th className="py-2 px-3">Newly Reachable (Partial)</th>
                     <th className="py-2 px-3 text-right">Avg Debt Reduction</th>
                   </tr>
                 </thead>
@@ -117,6 +118,7 @@ export default function PilotDashboard() {
                       <td className="py-2 px-3 font-semibold text-slate-800">-{row.shock_drop_pct}% Sales Shock</td>
                       <td className="py-2 px-3 text-slate-600">{row.baseline_approval_pct}% / {row.baseline_shortfall_pct}%</td>
                       <td className="py-2 px-3 font-semibold text-emerald-700">{row.stockbridge_approval_pct}% / {row.stockbridge_shortfall_pct}%</td>
+                      <td className="py-2 px-3 font-semibold text-[#002970]">+{row.newly_reachable_pct ?? 0}% segment</td>
                       <td className="py-2 px-3 text-right font-bold text-[#002970]">{row.avg_borrowing_reduction_pct}%</td>
                     </tr>
                   ))}
@@ -131,7 +133,7 @@ export default function PilotDashboard() {
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
         <h3 className="font-bold text-slate-900 flex items-center gap-2">
           <Activity className="w-5 h-5 text-[#002970]" />
-          Append-Only Compliance &amp; Consent Audit Trail (PII Masked)
+          Hash-Chained Append-Only Audit Trail (PII Masked)
         </h3>
         {loading ? (
           <p className="text-xs text-slate-500 py-4">Loading audit logs...</p>
@@ -149,6 +151,7 @@ export default function PilotDashboard() {
                   <th className="py-2 px-3">Actor</th>
                   <th className="py-2 px-3">Action</th>
                   <th className="py-2 px-3">Entity</th>
+                  <th className="py-2 px-3">Chain Hash</th>
                   <th className="py-2 px-3">Details</th>
                 </tr>
               </thead>
@@ -161,6 +164,7 @@ export default function PilotDashboard() {
                       <span className="px-2 py-0.5 rounded bg-blue-50 text-[#002970] font-bold">{log.action}</span>
                     </td>
                     <td className="py-2 px-3 font-mono">{log.entity_id}</td>
+                    <td className="py-2 px-3 font-mono text-[10px] text-emerald-700">{log.entry_hash || "—"}</td>
                     <td className="py-2 px-3 font-mono text-[11px] text-slate-600">{JSON.stringify(log.details)}</td>
                   </tr>
                 ))}

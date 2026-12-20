@@ -15,6 +15,7 @@ def _simulate_cohort(seed: int, n_merchants: int, shock_drop_pct: float) -> Dict
     baseline_shortfalls = 0
     sb_approved = 0
     sb_shortfalls = 0
+    newly_reachable = 0
     total_requested = 0.0
     total_saved = 0.0
     aprs: List[float] = []
@@ -45,7 +46,9 @@ def _simulate_cohort(seed: int, n_merchants: int, shock_drop_pct: float) -> Dict
         shocked_monthly_surplus = max(0.0, retention * shock_factor - obligations)
 
         # Baseline: realistic turnover-based lender capping loan at <= 50% of monthly QR inflow (60d tenure)
+        baseline_took = False
         if requested_loan > 0 and requested_loan <= avg_daily * 30.0 * 0.50:
+            baseline_took = True
             baseline_approved += 1
             b_kfs, _ = build_kfs_and_schedule(
                 sanctioned_amount=requested_loan,
@@ -63,6 +66,8 @@ def _simulate_cohort(seed: int, n_merchants: int, shock_drop_pct: float) -> Dict
             total_saved += opt.savings_amount
             if opt.optimised_loan > 0:
                 sb_approved += 1
+                if not baseline_took:
+                    newly_reachable += 1
                 sb_kfs, _ = build_kfs_and_schedule(
                     sanctioned_amount=opt.optimised_loan,
                     avg_daily_inflow=avg_daily,
@@ -79,6 +84,7 @@ def _simulate_cohort(seed: int, n_merchants: int, shock_drop_pct: float) -> Dict
         "baseline_shortfall_pct": round((baseline_shortfalls / max(baseline_approved, 1)) * 100.0, 1),
         "stockbridge_approval_pct": round((sb_approved / n_merchants) * 100.0, 1),
         "stockbridge_shortfall_pct": round((sb_shortfalls / max(sb_approved, 1)) * 100.0, 1),
+        "newly_reachable_pct": round((newly_reachable / n_merchants) * 100.0, 1),
         "avg_borrowing_reduction_pct": round((total_saved / total_requested) * 100.0, 1) if total_requested > 0 else 0.0,
         "avg_effective_apr_pct": round(sum(aprs) / len(aprs), 2) if aprs else 0.0,
     }
@@ -112,6 +118,7 @@ def run_synthetic_backtest(seed: int = 42, n_merchants: int = 200) -> Dict[str, 
         "stockbridge_lending": {
             "approval_rate_pct": primary_20["stockbridge_approval_pct"],
             "simulated_default_rate_pct": primary_20["stockbridge_shortfall_pct"],
+            "newly_reachable_pct": primary_20["newly_reachable_pct"],
             "avg_borrowing_reduction_pct": primary_20["avg_borrowing_reduction_pct"],
             "avg_effective_apr_pct": primary_20["avg_effective_apr_pct"],
         },

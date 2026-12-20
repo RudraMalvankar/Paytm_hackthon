@@ -64,12 +64,24 @@ def compute_affordability(merchant_id: str) -> AffordabilityResult:
     cf = analyze_cashflow(merchant_id)
     conn = get_connection()
     merchant = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (merchant_id,)).fetchone()
+    closed_row = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM credit_applications WHERE merchant_id = ? AND status = 'CLOSED'",
+        (merchant_id,),
+    ).fetchone()
     conn.close()
 
     kyc_status = merchant["kyc_status"] if merchant else "UNKNOWN"
+    closed_cycles = int(closed_row["cnt"]) if closed_row else 0
 
     # Primary signal: consented QR cash-flow surplus & volatility CV (not credit bureau score)
     tenure_days, recommended = select_safe_tenure_and_limit(cf.net_monthly_surplus)
+    graduation_bonus_pct = 0
+    if closed_cycles > 0 and recommended > 0 and kyc_status == "VERIFIED":
+        graduation_bonus_pct = min(10, closed_cycles * 5)
+        graduated_raw = recommended * (1.0 + graduation_bonus_pct / 100.0)
+        # Keep total repayable strictly <= 85% of net surplus over tenure even after graduation
+        max_graduated = max_safe_loan_for_tenure(cf.net_monthly_surplus, tenure_days) * (0.85 / SURPLUS_REPAYMENT_CAP_RATIO)
+        recommended = float(int(min(graduated_raw, max_graduated) // 1000) * 1000)
 
     if kyc_status != "VERIFIED":
         recommended = 0.0
@@ -100,6 +112,8 @@ def compute_affordability(merchant_id: str) -> AffordabilityResult:
         f"Conservative monthly retention is ₹{cf.conservative_monthly_inflow:,.0f}; after ₹{cf.stated_obligations:,.0f} stated obligations, net surplus is ₹{cf.net_monthly_surplus:,.0f}/mo.",
         f"Capping total repayment at ≤{int(SURPLUS_REPAYMENT_CAP_RATIO * 100)}% of net surplus over {tenure_days} days yields a safe ceiling of ₹{recommended:,.0f} (~{projected_daily_pct}% projected daily QR deduction, KYC: {kyc_status}).",
     ]
+    if graduation_bonus_pct > 0:
+        reasons.append(f"Graduation bonus: +{graduation_bonus_pct}% limit headroom unlocked from {closed_cycles} completed on-time cycle(s).")
 
     return AffordabilityResult(
         merchant_id=merchant_id,

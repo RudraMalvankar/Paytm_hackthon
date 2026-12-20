@@ -67,5 +67,34 @@ def detect_anomalies(
                     )
                 )
 
+    # 4. Round-tripping & invoice-spike checks
+    prior_with_sup = conn.execute(
+        "SELECT COUNT(*) AS cnt FROM credit_applications WHERE merchant_id = ? AND supplier_id = ?",
+        (merchant_id, supplier_id),
+    ).fetchone()
+    if prior_with_sup and int(prior_with_sup["cnt"]) == 0 and total_amount > 25000:
+        flags.append(
+            AnomalyFlag(
+                code="NEW_SUPPLIER_LARGE_FIRST_ORDER",
+                severity="medium",
+                message=f"First-time order with {supplier_id} exceeds ₹25,000 (₹{total_amount:,.0f}); verify delivery to prevent round-tripping.",
+            )
+        )
+
+    qr_avg_row = conn.execute(
+        "SELECT AVG(inflow_amount) AS avg_inflow FROM qr_transactions WHERE merchant_id = ?",
+        (merchant_id,),
+    ).fetchone()
+    if qr_avg_row and qr_avg_row["avg_inflow"] is not None:
+        avg_daily = float(qr_avg_row["avg_inflow"])
+        if avg_daily > 0 and total_amount > avg_daily * 15.0:
+            flags.append(
+                AnomalyFlag(
+                    code="INVOICE_SPIKE_VS_TURNOVER",
+                    severity="medium",
+                    message=f"Invoice (₹{total_amount:,.0f}) is >15× avg daily QR inflow (₹{avg_daily:,.0f}); review for round-tripping risk.",
+                )
+            )
+
     conn.close()
     return flags

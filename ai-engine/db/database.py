@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -76,6 +77,11 @@ def init_db() -> None:
             statements = [s.strip() for s in f.read().split(";") if s.strip()]
         for stmt in statements:
             conn.execute(stmt)
+        for alter in (
+            "ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS prev_hash TEXT NOT NULL DEFAULT 'GENESIS'",
+            "ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS entry_hash TEXT NOT NULL DEFAULT ''",
+        ):
+            conn.execute(alter)
         conn.commit()
         conn.close()
         return
@@ -121,13 +127,19 @@ def log_audit(
     entity_id: str,
     details: dict,
 ) -> None:
-    """Append an append-only audit log entry with write-time PII masking."""
+    """Append a hash-chained, append-only audit log entry with write-time PII masking."""
     masked_details = mask_pii(details)
+    details_json = json.dumps(masked_details, sort_keys=True)
+    now_iso = datetime.now(timezone.utc).isoformat()
     conn = get_connection()
+    prev_row = conn.execute("SELECT entry_hash FROM audit_logs ORDER BY id DESC LIMIT 1").fetchone()
+    prev_hash = (prev_row["entry_hash"] if prev_row and prev_row["entry_hash"] else "GENESIS")
+    raw_chain = f"{prev_hash}|{actor_role}|{actor_id}|{action}|{entity_type}|{entity_id}|{details_json}|{now_iso}"
+    entry_hash = hashlib.sha256(raw_chain.encode("utf-8")).hexdigest()[:16]
     conn.execute(
         """
-        INSERT INTO audit_logs (actor_role, actor_id, action, entity_type, entity_id, details_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO audit_logs (actor_role, actor_id, action, entity_type, entity_id, details_json, prev_hash, entry_hash, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             actor_role,
@@ -135,8 +147,10 @@ def log_audit(
             action,
             entity_type,
             entity_id,
-            json.dumps(masked_details),
-            datetime.now(timezone.utc).isoformat(),
+            details_json,
+            prev_hash,
+            entry_hash,
+            now_iso,
         ),
     )
     conn.commit()

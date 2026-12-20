@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     entity_type TEXT NOT NULL,
     entity_id TEXT NOT NULL,
     details_json TEXT NOT NULL,
+    prev_hash TEXT NOT NULL DEFAULT 'GENESIS',
+    entry_hash TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 
