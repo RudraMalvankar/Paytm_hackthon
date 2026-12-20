@@ -4,20 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: "#131B2B",
-        slatebrand: "#2F4A63",
-        bluebrand: "#5B91A3",
-        mint: "#CFEAE0",
-        paper: "#F7FAF8",
+        ink: "#002970",
+        slatebrand: "#475569",
+        bluebrand: "#00BAF2",
+        mint: "#E6F7FD",
+        paper: "#F4F7FA",
         surface: "#FFFFFF",
-        rule: "#D5E0DC",
+        rule: "#E2E8F0",
       },
       fontFamily: {
-        sans: ['"Roboto Mono"', '"Nirmala UI"', '"Kohinoor Devanagari"', '"Noto Sans Devanagari"', "ui-monospace", "monospace"],
-        mono: ['"Roboto Mono"', '"Nirmala UI"', '"Kohinoor Devanagari"', '"Noto Sans Devanagari"', "ui-monospace", "monospace"],
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Devanagari"', '"Nirmala UI"', "system-ui", "-apple-system", "sans-serif"],
+        mono: ['"JetBrains Mono"', '"Roboto Mono"', "ui-monospace", "monospace"],
       },
       borderRadius: {
-        ledger: "6px",
+        ledger: "12px",
       },
     },
   },

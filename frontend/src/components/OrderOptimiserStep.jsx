@@ -21,6 +21,8 @@ export default function OrderOptimiserStep({
   const [speaking, setSpeaking] = useState(false);
   const [salesDropPct, setSalesDropPct] = useState(0);
   const [bufferDays, setBufferDays] = useState(7);
+  const [riskOffer, setRiskOffer] = useState(null);
+  const [riskLoading, setRiskLoading] = useState(false);
 
   const firstDueDate = new Date(Date.now() + bufferDays * 86400000).toLocaleDateString("en-IN", {
     day: "numeric",
@@ -173,13 +175,13 @@ export default function OrderOptimiserStep({
   return (
     <div className="space-y-6">
       {/* Page Title */}
-      <div className="border-b border-ink pb-4 space-y-1">
-        <h2 className="text-2xl sm:text-[28px] font-semibold text-ink leading-tight">
+      <div className="sb-surface p-5 sm:p-6 space-y-1">
+        <h2 className="text-2xl sm:text-[28px] font-bold text-ink leading-tight">
           Review your purchase
         </h2>
         <p className="text-xs sm:text-sm text-slatebrand">
-          {extraction.supplier_name} · Invoice {extraction.invoice_number} · {cashflow.days_analyzed} days QR history
-          · Risk band: {affordability.risk_band}
+          {extraction.supplier_name} · Invoice <span className="font-mono font-semibold text-ink">{extraction.invoice_number}</span> · {cashflow.days_analyzed} days QR history
+          · Risk band: <span className="font-semibold text-ink">{affordability.risk_band}</span>
         </p>
       </div>
 
@@ -475,16 +477,20 @@ export default function OrderOptimiserStep({
             <aside className="lg:col-span-4">
               {(() => {
                 const tenure = affordability.recommended_tenure_days || 45;
-                const matchedOpt = fullOptions.find((o) => o.tenure_days === tenure);
+                const matchedOpt =
+                  optimisation.savings_amount === 0
+                    ? fullOptions.find((o) => o.tenure_days === tenure)
+                    : null;
+                const principal = Number(optimisation.optimised_loan) || 0;
                 const estFee = matchedOpt
                   ? Number(matchedOpt.fee)
-                  : Math.round(optimisation.optimised_loan * 0.01);
+                  : Math.round(principal * 0.01);
                 const estInterest = matchedOpt
                   ? Number(matchedOpt.interest)
-                  : Math.round((optimisation.optimised_loan * 0.18 * tenure) / 365);
+                  : Math.round((principal * 0.18 * tenure) / 365);
                 const estTotalRepayable = matchedOpt
                   ? Number(matchedOpt.total_repayable)
-                  : optimisation.optimised_loan + estFee + estInterest;
+                  : principal + estFee + estInterest;
 
                 return (
                   <div className="sb-summary p-5 space-y-3.5">
@@ -581,6 +587,152 @@ export default function OrderOptimiserStep({
                   </div>
                 );
               })()}
+
+              {optimisation.savings_amount > 0 && (
+                <div className="sb-surface p-4 space-y-2.5 text-xs border-l-4 border-l-bluebrand">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-ink">Need all {formatINR(optimisation.original_total)} of stock?</p>
+                    <span className="px-2 py-0.5 rounded-full bg-mint text-ink font-semibold text-[10px]">
+                      2-Tranche Plan
+                    </span>
+                  </div>
+                  <p className="text-slatebrand leading-relaxed">
+                    Instead of risking a cash crunch, StockBridge splits your{" "}
+                    <strong className="text-ink">{formatINR(optimisation.savings_amount)}</strong> gap so you don&apos;t lose sales:
+                  </p>
+                  <ul className="space-y-1.5 text-slate-700">
+                    <li className="border-t border-rule pt-1.5">
+                      <strong>1. Today (Tranche 1):</strong> Ship essentials ({formatINR(optimisation.optimised_total)}) paid directly to supplier.
+                    </li>
+                    <li className="border-t border-rule pt-1.5">
+                      <strong>2. Day 7 Auto-Unlock (Tranche 2):</strong> As festival QR sales settle, unlock{" "}
+                      <strong>{formatINR(optimisation.savings_amount)}</strong> for deferred items without re-applying.
+                    </li>
+                    <li className="border-t border-rule pt-1.5">
+                      <strong>3. Or Add Cash / Supplier Khata:</strong> Cover the gap via own UPI or 7-day wholesaler credit.
+                    </li>
+                  </ul>
+
+                  <div className="pt-2 border-t border-rule space-y-2">
+                    <button
+                      type="button"
+                      disabled={riskLoading}
+                      onClick={async () => {
+                        setRiskLoading(true);
+                        setError("");
+                        try {
+                          await api.recordConsent({
+                            merchant_id: merchant.id,
+                            scope: "PAYTM_UPI_QR_HISTORY_180D",
+                            granted: true,
+                          });
+                          const tenure = affordability.recommended_tenure_days || 60;
+                          const safeTenure = [30, 45, 60].includes(tenure) ? tenure : 60;
+                          const res = await api.getRiskTieredOffer({
+                            merchant_id: merchant.id,
+                            total_need_paise: Math.round(optimisation.original_total * 100),
+                            own_funds_paise: Math.round(optimisation.own_funds * 100),
+                            purpose: "inventory",
+                            tenure_days: safeTenure,
+                          });
+                          setRiskOffer(res);
+                        } catch (e) {
+                          setError(e.message);
+                        } finally {
+                          setRiskLoading(false);
+                        }
+                      }}
+                      className="sb-btn-secondary w-full text-xs min-h-[36px]"
+                    >
+                      {riskLoading ? "Checking 180-day QR history..." : "Check 6-month risk add-on (+up to ₹15k)"}
+                    </button>
+
+                    {riskOffer && (
+                      <div className="p-2.5 rounded-lg bg-paper border border-rule text-[11px] space-y-1">
+                        {riskOffer.risk_tier === "INSUFFICIENT_DATA" ? (
+                          <p className="text-slatebrand">
+                            <strong className="text-ink">Insufficient 6-month history:</strong>{" "}
+                            {riskOffer.observed_days}/{riskOffer.required_days} QR days observed. Keep settling on Paytm QR to unlock the higher tier.
+                          </p>
+                        ) : riskOffer.additional_amount_max_paise > 0 ? (
+                          <p className="text-emerald-800">
+                            <strong>{riskOffer.risk_tier} risk tier ({riskOffer.annual_rate_pct}% p.a.):</strong>{" "}
+                            Eligible for up to{" "}
+                            <strong className="tabular-nums">
+                              +{formatINR(riskOffer.additional_amount_max_paise / 100)}
+                            </strong>{" "}
+                            add-on (max total{" "}
+                            <strong className="tabular-nums">
+                              {formatINR(riskOffer.max_total_loan_paise / 100)}
+                            </strong>
+                            ).
+                          </p>
+                        ) : (
+                          <p className="text-slatebrand">
+                            <strong className="text-ink">No extra add-on capacity</strong> ({riskOffer.risk_tier} tier, score {riskOffer.risk_score ?? "—"}).
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Indicative Govt Scheme Matcher (Item 5) */}
+              <div className="sb-surface p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-ink">Check cheaper govt. credit first</p>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                    Indicative
+                  </span>
+                </div>
+                <p className="text-slatebrand leading-relaxed">
+                  For amounts ≤ ₹50,000, government-backed schemes may offer lower interest than NBFC credit:
+                </p>
+                <ul className="space-y-1.5 text-slate-700">
+                  <li className="flex items-start justify-between gap-2 border-t border-rule pt-1.5">
+                    <span>
+                      <strong>PM SVANidhi</strong> (Street / micro vendors, 1st–3rd tranche)
+                    </span>
+                    <a
+                      href="https://pmsvanidhi.mohua.gov.in/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-bluebrand font-semibold underline shrink-0"
+                    >
+                      Portal
+                    </a>
+                  </li>
+                  <li className="flex items-start justify-between gap-2 border-t border-rule pt-1.5">
+                    <span>
+                      <strong>PMMY MUDRA Shishu</strong> (Micro-enterprise up to ₹50k)
+                    </span>
+                    <a
+                      href="https://www.jansamarth.in/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-bluebrand font-semibold underline shrink-0"
+                    >
+                      JanSamarth
+                    </a>
+                  </li>
+                </ul>
+                <p className="text-[10px] text-slatebrand">
+                  Verify exact eligibility &amp; current rates on the official portal.
+                </p>
+              </div>
+
+              {/* Graduation Preview (Item 4) */}
+              <div className="sb-surface p-4 space-y-1 text-xs bg-emerald-50/50 border-emerald-200">
+                <p className="font-bold text-emerald-900">On-time repayment graduation</p>
+                <p className="text-emerald-800 leading-relaxed">
+                  Repaying on schedule unlocks up to{" "}
+                  <strong className="tabular-nums">
+                    {formatINR(Math.round((affordability.recommended_safe_loan || 0) * 1.15))}
+                  </strong>{" "}
+                  (+15%) for your next festival restock.
+                </p>
+              </div>
             </aside>
           </div>
         )

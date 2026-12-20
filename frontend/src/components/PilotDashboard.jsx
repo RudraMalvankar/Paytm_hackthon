@@ -18,10 +18,20 @@ export default function PilotDashboard() {
     ]).finally(() => setLoading(false));
   }, []);
 
+  if (loading) {
+    return (
+      <div role="status" className="space-y-6 animate-pulse">
+        <div className="sb-surface p-6 h-24 bg-slate-100" />
+        <div className="sb-surface p-6 h-52 bg-slate-100" />
+        <div className="sb-surface p-6 h-52 bg-slate-100" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="border-b border-ink pb-4 space-y-1">
-        <h2 className="text-2xl sm:text-[28px] font-semibold text-ink">Pilot metrics &amp; backtest</h2>
+      <div className="sb-surface p-5 sm:p-6 space-y-1">
+        <h2 className="text-2xl sm:text-[28px] font-bold text-ink">Pilot metrics &amp; backtest</h2>
         <p className="text-xs sm:text-sm text-slatebrand">
           Synthetic targets, stress-test simulation results, and append-only audit trail.
         </p>

@@ -90,7 +90,7 @@ export default function BusinessExpense({ merchantId, onSubmitted }) {
           </div>
         </div>
 
-        <label className="flex items-start gap-2.5 text-xs text-ink p-3 rounded-[4px] bg-paper border border-rule cursor-pointer">
+        <label className="flex items-start gap-2.5 text-xs text-ink p-3.5 rounded-lg bg-paper border border-rule cursor-pointer">
           <input
             type="checkbox"
             required

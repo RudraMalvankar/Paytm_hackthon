@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Check, CheckCircle2, MapPin } from "lucide-react";
+import { BarChart3, Check, CheckCircle2, Home, Landmark, MapPin, ShieldCheck, Store, WifiOff } from "lucide-react";
 import { api } from "./api";
 import MerchantInputStep from "./components/MerchantInputStep";
 import ConsentAnalysisStep from "./components/ConsentAnalysisStep";
@@ -12,16 +12,16 @@ import VoiceCopilot from "./components/VoiceCopilot";
 import DemoStoreLogin from "./components/DemoStoreLogin";
 
 const STEPS = [
-  { num: 1, label: "Order reviewed", slug: "" },
-  { num: 2, label: "Cash flow checked", slug: "review" },
-  { num: 3, label: "Review financing", slug: "financing" },
+  { num: 1, label: "Order & Bill", slug: "" },
+  { num: 2, label: "Cash-Flow Check", slug: "review" },
+  { num: 3, label: "Safe Financing", slug: "financing" },
 ];
 
 const NAV_ITEMS = [
-  { id: "copilot", label: "Home" },
-  { id: "merchant", label: "Merchant" },
-  { id: "lender", label: "Lender" },
-  { id: "pilot", label: "Pilot" },
+  { id: "copilot", label: "Home", icon: Home },
+  { id: "merchant", label: "Merchant", icon: Store },
+  { id: "lender", label: "Lender", icon: Landmark },
+  { id: "pilot", label: "Pilot", icon: BarChart3 },
 ];
 
 const SESSION_KEY = "sb_workflow_state_v1";
@@ -118,6 +118,13 @@ export default function App() {
   const [customOwnFunds, setCustomOwnFunds] = useState(
     typeof saved.customOwnFunds === "number" ? saved.customOwnFunds : null
   );
+  const [lowBandwidth, setLowBandwidth] = useState(() => {
+    try {
+      return localStorage.getItem("sb_low_bw") === "1";
+    } catch {
+      return false;
+    }
+  });
 
   // Workflow state persisted across reloads
   const [extraction, setExtraction] = useState(saved.extraction || null);
@@ -210,10 +217,13 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-paper text-ink">
-      {/* Compact Ink Masthead */}
-      <header className="bg-ink text-surface border-b border-ink sticky top-0 z-30">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div
+      data-low-bw={lowBandwidth ? "true" : undefined}
+      className="min-h-screen flex flex-col bg-paper text-ink"
+    >
+      {/* Paytm-styled Masthead */}
+      <header className="bg-ink text-surface shadow-sm sticky top-0 z-30">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() =>
@@ -224,19 +234,25 @@ export default function App() {
                 merchantStep,
               })
             }
-            className="flex items-center gap-3 text-left min-h-[44px]"
+            className="flex items-center gap-3 text-left min-h-[44px] group"
           >
-            <span className="inline-flex items-center justify-center w-8 h-8 border border-mint text-mint text-xs font-semibold rounded-[4px] tracking-wider">
+            <span className="inline-flex items-center justify-center w-9 h-9 bg-bluebrand text-ink text-xs font-extrabold rounded-lg tracking-wider shadow-sm group-hover:scale-105 transition-transform">
               SB
             </span>
-            <h1 className="text-base sm:text-lg font-semibold tracking-tight text-surface">
-              StockBridge
-            </h1>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-surface leading-tight">
+                StockBridge <span className="text-bluebrand font-extrabold">AI</span>
+              </h1>
+              <p className="text-[11px] text-surface/70 hidden sm:block">
+                Smart Working Capital for Kirana Stores
+              </p>
+            </div>
           </button>
 
-          <nav aria-label="Primary" className="flex flex-wrap items-center gap-5 sm:gap-7">
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {NAV_ITEMS.map((tab) => {
               const active = activeTab === tab.id;
+              const Icon = tab.icon;
               return (
                 <button
                   key={tab.id}
@@ -250,16 +266,39 @@ export default function App() {
                     })
                   }
                   aria-current={active ? "page" : undefined}
-                  className={`min-h-[44px] text-[13px] font-medium border-b-2 px-0.5 ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition ${
                     active
-                      ? "text-mint border-mint"
-                      : "text-surface/80 border-transparent hover:text-surface hover:border-bluebrand"
+                      ? "bg-bluebrand text-ink shadow-sm"
+                      : "text-surface/85 hover:text-surface hover:bg-white/10"
                   }`}
                 >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                   {tab.label}
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !lowBandwidth;
+                setLowBandwidth(next);
+                try {
+                  localStorage.setItem("sb_low_bw", next ? "1" : "0");
+                } catch {
+                  // ignore
+                }
+              }}
+              title="Toggle low-bandwidth lite mode (reduces animations & shadows)"
+              aria-pressed={lowBandwidth}
+              className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 border transition ${
+                lowBandwidth
+                  ? "bg-amber-400 text-ink border-amber-300"
+                  : "bg-white/10 text-surface/80 border-white/15 hover:text-surface"
+              }`}
+            >
+              <WifiOff className="w-3 h-3" aria-hidden="true" />
+              <span className="hidden sm:inline">{lowBandwidth ? "Lite On" : "Lite"}</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -293,12 +332,19 @@ export default function App() {
                 </div>
 
                 {selectedMerchant && (
-                  <div className="flex flex-wrap items-center gap-3 text-xs text-slatebrand">
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slatebrand">
+                    <span className="inline-flex items-center gap-1 bg-paper border border-rule px-2.5 py-1 rounded-full">
+                      <MapPin className="w-3.5 h-3.5 text-ink" aria-hidden="true" />
                       {selectedMerchant.city}
                     </span>
-                    <span className="border-l border-rule pl-3 font-medium text-ink">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold ${
+                        selectedMerchant.kyc_status === "VERIFIED"
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                       KYC: {selectedMerchant.kyc_status.replace(/_/g, " ")}
                     </span>
                   </div>
@@ -307,8 +353,8 @@ export default function App() {
 
               {effectiveMerchant && (
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <label htmlFor="own-funds-input" className="text-xs uppercase tracking-wider text-slatebrand font-medium">
-                    Available funds (₹)
+                  <label htmlFor="own-funds-input" className="text-xs font-semibold text-slatebrand">
+                    Available cash (₹)
                   </label>
                   <input
                     id="own-funds-input"
@@ -317,20 +363,20 @@ export default function App() {
                     step={500}
                     value={effectiveMerchant.cash_in_hand}
                     onChange={(e) => setCustomOwnFunds(Math.max(0, Number(e.target.value) || 0))}
-                    className="sb-input px-3 py-2 text-sm font-semibold tabular-nums text-right w-36"
+                    className="sb-input px-3 py-2 text-sm font-bold tabular-nums text-right w-36"
                   />
                 </div>
               )}
             </div>
 
-            {/* Compact Progress List */}
-            <ol aria-label="Workflow progress" className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule pb-4">
+            {/* Clear Stepper */}
+            <ol aria-label="Workflow progress" className="flex flex-wrap items-center gap-2 sm:gap-3 bg-surface border border-rule rounded-xl p-2.5">
               {STEPS.map((st, idx) => {
                 const isCurrent = merchantStep === idx;
                 const isDone = idx < merchantStep;
                 const canClick = idx === 0 || (idx === 1 && extraction) || (idx === 2 && affordabilityData);
                 return (
-                  <li key={st.num} className="flex items-center gap-2">
+                  <li key={st.num} className="flex items-center gap-2 flex-1 min-w-[160px]">
                     <button
                       type="button"
                       onClick={() =>
@@ -344,28 +390,28 @@ export default function App() {
                       }
                       disabled={!canClick}
                       aria-current={isCurrent ? "step" : undefined}
-                      className={`inline-flex items-center gap-2 text-[13px] min-h-[36px] ${
+                      className={`w-full inline-flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs sm:text-[13px] transition ${
                         isCurrent
-                          ? "font-semibold text-ink"
+                          ? "bg-ink text-surface font-semibold shadow-sm"
                           : isDone
-                          ? "font-medium text-slatebrand hover:text-ink"
-                          : "font-normal text-slatebrand/60 cursor-not-allowed"
+                          ? "bg-emerald-50 text-emerald-800 font-semibold hover:bg-emerald-100"
+                          : "bg-paper text-slatebrand/60 font-medium cursor-not-allowed"
                       }`}
                     >
-                      {isDone ? (
-                        <Check className="w-3.5 h-3.5 text-ink" aria-hidden="true" />
-                      ) : isCurrent ? (
-                        <span className="w-2.5 h-2.5 bg-ink inline-block" aria-hidden="true" />
-                      ) : (
-                        <span className="w-2.5 h-2.5 border border-slatebrand/60 inline-block" aria-hidden="true" />
-                      )}
-                      <span>{st.label}</span>
-                    </button>
-                    {idx < STEPS.length - 1 && (
-                      <span className="text-rule ml-3 hidden sm:inline" aria-hidden="true">
-                        —
+                      <span
+                        className={`w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold shrink-0 ${
+                          isCurrent
+                            ? "bg-bluebrand text-ink"
+                            : isDone
+                            ? "bg-emerald-600 text-white"
+                            : "bg-white border border-slate-300 text-slatebrand"
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isDone ? <Check className="w-3.5 h-3.5" /> : st.num}
                       </span>
-                    )}
+                      <span className="truncate">{st.label}</span>
+                    </button>
                   </li>
                 );
               })}
@@ -435,6 +481,7 @@ export default function App() {
                   <ConsentAnalysisStep
                     merchant={effectiveMerchant}
                     extraction={extraction}
+                    onUpdateExtraction={setExtraction}
                     onAnalyzed={(affData) => {
                       setAffordabilityData(affData);
                       navigate({

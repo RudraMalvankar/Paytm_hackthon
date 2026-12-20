@@ -114,12 +114,13 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
         setListening(true);
         return;
       } catch {
-        // Fallback below
+        setError("Microphone unavailable or blocked — type your order or pick a Hindi/Marathi sample below.");
       }
     }
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
+      setError("Voice recording is not supported in this browser — type your order or pick a sample below.");
       setVoiceText(VOICE_PRESETS[language] || VOICE_PRESETS.hi);
       return;
     }
@@ -158,9 +159,9 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink pb-4">
+      <div className="sb-surface p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-2xl sm:text-[28px] font-semibold text-ink leading-tight">
+          <h2 className="text-2xl sm:text-[28px] font-bold text-ink leading-tight">
             Plan your next purchase
           </h2>
           <p className="text-sm text-slatebrand">
@@ -168,7 +169,7 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
           </p>
         </div>
 
-        <div role="tablist" aria-label="Input method" className="flex flex-wrap border-b border-rule gap-4">
+        <div role="tablist" aria-label="Input method" className="flex flex-wrap gap-2 bg-paper p-1.5 rounded-xl border border-rule">
           {[
             { id: "preset", label: "Preset order", icon: FileText },
             { id: "invoice", label: "Invoice / OCR", icon: Camera },
@@ -183,10 +184,10 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
                 role="tab"
                 aria-selected={active}
                 onClick={() => setMode(tab.id)}
-                className={`inline-flex items-center gap-1.5 text-xs font-semibold pb-2 min-h-[40px] border-b-2 ${
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg transition ${
                   active
-                    ? "text-ink border-ink"
-                    : "text-slatebrand border-transparent hover:text-ink"
+                    ? "bg-ink text-white shadow-sm"
+                    : "text-slatebrand hover:text-ink hover:bg-white"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" aria-hidden="true" />

@@ -12,7 +12,7 @@ from .services.kfs import build_kfs_and_schedule, max_safe_loan_for_tenure
 from .services.policy import (TENURES, PRODUCT_MINIMUM, RISK_ADDON_MIN_HISTORY_DAYS,
     RISK_ADDON_SCORE_WEIGHTS, RISK_ADDON_TIERS, RISK_ADDON_MAX_PAISE,
     RISK_ADDON_POLICY_VERSION, RISK_ADDON_CAP_RATIO)
-from .services.consent import require_risk_consent
+from .services.consent import require_consent, require_risk_consent
 from datetime import date
 from statistics import mean, pstdev
 
@@ -70,7 +70,7 @@ def _risk_history(merchant_id):
 
 @router.post("/db/risk-tiered-offer")
 def risk_tiered_offer(request: OfferRequest):
-    consent = require_risk_consent(request.merchant_id)
+    consent = require_consent(request.merchant_id)
     safe_aff = compute_affordability(request.merchant_id)
     safe_cf = analyze_cashflow(request.merchant_id)
     available_need = max(0, request.total_need_paise - request.own_funds_paise)

@@ -44,6 +44,8 @@ export default function VoiceCopilot({
   const [reminders, setReminders] = useState([]);
   const [applications, setApplications] = useState([]);
   const [repaymentSummary, setRepaymentSummary] = useState(null);
+  const [payingRepay, setPayingRepay] = useState(false);
+  const [repayNotice, setRepayNotice] = useState("");
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -198,36 +200,40 @@ export default function VoiceCopilot({
   return (
     <div className="space-y-6">
       {/* Header Row */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink pb-4">
-        <div className="space-y-1">
+      <div className="sb-surface p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1.5">
           <button
             type="button"
             onClick={onSwitchStore}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slatebrand hover:text-ink mb-1"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-bluebrand hover:text-ink"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             All demo stores
           </button>
-          <h2 className="text-2xl sm:text-[28px] font-semibold leading-tight text-ink">
-            {merchant.business_name}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-2xl sm:text-[28px] font-bold leading-tight text-ink">
+              {merchant.business_name}
+            </h2>
+            {cards.trigger?.festival_name && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-mint text-ink text-xs font-semibold border border-sky-200">
+                {cards.trigger.festival_name} in {cards.trigger.days_until} days
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-sm text-slatebrand">
             {merchant.name} · {merchant.city}
-            {cards.trigger?.festival_name
-              ? ` · ${cards.trigger.festival_name} in ${cards.trigger.days_until} days`
-              : ""}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <label htmlFor="home-lang" className="text-xs uppercase tracking-wider text-slatebrand font-medium">
+        <div className="flex items-center gap-2.5">
+          <label htmlFor="home-lang" className="text-xs font-semibold text-slatebrand">
             Language
           </label>
           <select
             id="home-lang"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="sb-input px-3 py-2 text-xs font-medium"
+            className="sb-input px-3 py-2 text-xs font-semibold"
           >
             <option value="hi">Hinglish / Hindi</option>
             <option value="mr">Marathi</option>
@@ -236,31 +242,51 @@ export default function VoiceCopilot({
       </div>
 
       {/* Quick Page Links Bar */}
-      <nav aria-label="Store sections" className="flex flex-wrap items-center gap-4 border-b border-rule pb-3 text-xs">
-        <button type="button" onClick={onPlanPurchase} className="font-semibold text-ink underline hover:text-slatebrand">
-          Plan new purchase
+      <nav aria-label="Store sections" className="flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          onClick={onPlanPurchase}
+          className="sb-btn-primary px-3.5 py-2 min-h-[36px] text-xs inline-flex items-center gap-1.5"
+        >
+          + Plan new purchase
         </button>
-        <a href="#store-applications" className="text-slatebrand hover:text-ink font-medium">
+        <a
+          href="#store-applications"
+          className="px-3 py-2 rounded-lg bg-surface border border-rule text-slatebrand hover:text-ink hover:border-ink font-medium"
+        >
           Active applications ({applications.length})
         </a>
-        <a href="#store-repayments" className="text-slatebrand hover:text-ink font-medium">
+        <a
+          href="#store-repayments"
+          className="px-3 py-2 rounded-lg bg-surface border border-rule text-slatebrand hover:text-ink hover:border-ink font-medium"
+        >
           Repayments
         </a>
-        <a href="#store-documents" className="text-slatebrand hover:text-ink font-medium">
+        <a
+          href="#store-documents"
+          className="px-3 py-2 rounded-lg bg-surface border border-rule text-slatebrand hover:text-ink hover:border-ink font-medium"
+        >
           Documents (&lt; ₹50k)
         </a>
-        <a href="#store-reminders" className="text-slatebrand hover:text-ink font-medium">
+        <a
+          href="#store-reminders"
+          className="px-3 py-2 rounded-lg bg-surface border border-rule text-slatebrand hover:text-ink hover:border-ink font-medium"
+        >
           Reminders ({reminders.length})
         </a>
       </nav>
 
       {/* Soundbox Greeting Banner */}
-      <section aria-label="Voice greeting" className="sb-surface p-5 border-l-4 border-l-ink flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section
+        aria-label="Voice greeting"
+        className="sb-surface p-5 bg-gradient-to-r from-[#F0FAFF] to-white border-l-4 border-l-bluebrand flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
         <div className="space-y-1 min-w-0">
-          <p className="text-xs uppercase tracking-wider text-slatebrand font-medium">
-            Soundbox notice {speaking ? "· Speaking" : ""}
+          <p className="text-xs uppercase tracking-wider text-ink font-bold inline-flex items-center gap-1.5">
+            <Volume2 className="w-3.5 h-3.5 text-bluebrand" aria-hidden="true" />
+            Paytm Soundbox Alert {speaking ? "· Speaking..." : ""}
           </p>
-          <p className="text-sm sm:text-base text-ink leading-relaxed">
+          <p className="text-sm sm:text-base text-slate-800 leading-relaxed font-medium">
             {latestAgentMsg?.text || "Preparing festival greeting..."}
           </p>
         </div>
@@ -270,8 +296,8 @@ export default function VoiceCopilot({
           disabled={!latestAgentMsg}
           className="sb-btn-secondary px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0"
         >
-          <Volume2 className="w-4 h-4" aria-hidden="true" />
-          Listen
+          <Volume2 className="w-4 h-4 text-bluebrand" aria-hidden="true" />
+          {speaking ? "Playing..." : "Listen"}
         </button>
       </section>
 
@@ -319,8 +345,10 @@ export default function VoiceCopilot({
                               : app.invoice_number || "Inventory order"}
                           </div>
                         </td>
-                        <td className="py-3 px-3 text-xs font-medium text-ink uppercase">
-                          {app.status.replace(/_/g, " ")}
+                        <td className="py-3 px-3 text-xs font-semibold">
+                          <span className="inline-flex px-2.5 py-1 rounded-full bg-mint text-ink border border-sky-200 text-[11px] uppercase">
+                            {app.status.replace(/_/g, " ")}
+                          </span>
                         </td>
                         <td className="py-3 px-3 text-right tabular-nums font-semibold text-ink">
                           {formatINR(app.optimised_loan)}
@@ -426,24 +454,28 @@ export default function VoiceCopilot({
               <span className="text-xs text-slatebrand">Speak or type to update quantities or rates</span>
             </div>
 
-            <div className="space-y-3 max-h-[260px] overflow-y-auto pr-1" aria-live="polite">
+            <div className="space-y-3 max-h-[280px] overflow-y-auto pr-1" aria-live="polite">
               {messages.map((m, idx) => (
                 <div
                   key={idx}
-                  className={`p-3.5 rounded-[4px] border text-sm leading-relaxed ${
+                  className={`p-3.5 rounded-2xl text-sm leading-relaxed ${
                     m.role === "merchant"
-                      ? "bg-paper border-slatebrand/40 ml-6 sm:ml-12 text-ink"
-                      : "bg-surface border-rule mr-6 sm:mr-12 text-ink"
+                      ? "bg-ink text-white ml-8 sm:ml-14 shadow-sm"
+                      : "bg-paper border border-rule mr-8 sm:mr-14 text-slate-800"
                   }`}
                 >
-                  <p className="text-[11px] uppercase tracking-wider text-slatebrand font-medium mb-1">
-                    {m.role === "merchant" ? "You" : "Assistant"}
+                  <p
+                    className={`text-[11px] uppercase tracking-wider font-semibold mb-1 ${
+                      m.role === "merchant" ? "text-bluebrand" : "text-slatebrand"
+                    }`}
+                  >
+                    {m.role === "merchant" ? "You" : "StockBridge Copilot"}
                   </p>
                   <p>{m.text}</p>
                 </div>
               ))}
               {loading && (
-                <p className="text-xs text-slatebrand" role="status">
+                <p className="text-xs text-slatebrand animate-pulse" role="status">
                   Checking figures...
                 </p>
               )}
@@ -460,7 +492,7 @@ export default function VoiceCopilot({
                   type="button"
                   onClick={q.fn}
                   disabled={loading}
-                  className="sb-btn-secondary px-3 text-xs font-medium min-h-[38px]"
+                  className="px-3.5 py-1.5 rounded-full bg-paper border border-rule hover:border-bluebrand hover:bg-mint/60 text-ink text-xs font-semibold transition"
                 >
                   {q.label}
                 </button>
@@ -472,9 +504,13 @@ export default function VoiceCopilot({
                 type="button"
                 onClick={recording ? stopRecording : startRecording}
                 disabled={loading}
-                className={`${recording ? "sb-btn-primary" : "sb-btn-secondary"} px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0`}
+                className={`${
+                  recording
+                    ? "bg-rose-600 text-white border border-rose-600 rounded-lg min-h-[44px] animate-pulse"
+                    : "sb-btn-secondary"
+                } px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0`}
               >
-                {recording ? <Square className="w-3.5 h-3.5" aria-hidden="true" /> : <Mic className="w-3.5 h-3.5" aria-hidden="true" />}
+                {recording ? <Square className="w-3.5 h-3.5" aria-hidden="true" /> : <Mic className="w-3.5 h-3.5 text-bluebrand" aria-hidden="true" />}
                 {recording ? "Stop" : "Speak"}
               </button>
               <label htmlFor="copilot-input" className="sr-only">
@@ -653,15 +689,22 @@ export default function VoiceCopilot({
             </p>
           </div>
           <div id="store-repayments" className="sb-surface p-5 space-y-3 text-xs">
-            <h3 className="text-xs uppercase tracking-wider font-semibold text-ink">
-              My repayments
-            </h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs uppercase tracking-wider font-bold text-ink">
+                My repayments
+              </h3>
+              {repaymentSummary?.has_active_loan && (
+                <span className="px-2 py-0.5 rounded-full bg-mint text-ink font-semibold text-[11px]">
+                  {repaymentSummary.paid_count}/{repaymentSummary.total_count} paid
+                </span>
+              )}
+            </div>
             {repaymentSummary?.has_active_loan ? (
               <div className="space-y-3">
                 <dl className="space-y-1.5 tabular-nums">
                   <div className="flex justify-between gap-2">
                     <dt className="text-slatebrand">Already repaid</dt>
-                    <dd className="font-semibold text-ink">{formatINR(repaymentSummary.amount_repaid)}</dd>
+                    <dd className="font-semibold text-emerald-700">{formatINR(repaymentSummary.amount_repaid)}</dd>
                   </div>
                   <div className="flex justify-between gap-2">
                     <dt className="text-slatebrand">Remaining balance</dt>
@@ -669,28 +712,86 @@ export default function VoiceCopilot({
                   </div>
                   <div className="flex justify-between gap-2 border-t border-rule pt-1.5">
                     <dt className="text-slatebrand">Total repayable</dt>
-                    <dd className="font-medium text-ink">{formatINR(repaymentSummary.total_repayable)}</dd>
+                    <dd className="font-semibold text-ink">{formatINR(repaymentSummary.total_repayable)}</dd>
                   </div>
                 </dl>
-                <div className="h-2 w-full bg-paper border border-rule">
+                <div className="h-2.5 w-full bg-paper rounded-full overflow-hidden border border-rule">
                   <div
-                    className="h-full bg-ink"
+                    className="h-full bg-bluebrand transition-all duration-300"
                     style={{
                       width: `${Math.min(100, Math.round((repaymentSummary.amount_repaid / Math.max(1, repaymentSummary.total_repayable)) * 100))}%`,
                     }}
                   />
                 </div>
                 <p className="text-[11px] text-slatebrand">
-                  {repaymentSummary.paid_count}/{repaymentSummary.total_count} installments paid
                   {repaymentSummary.next_due_date
-                    ? ` · Next due ${repaymentSummary.next_due_date} (${formatINR(repaymentSummary.next_due_amount)})`
-                    : " · Fully repaid"}
+                    ? `Next due ${repaymentSummary.next_due_date} (${formatINR(repaymentSummary.next_due_amount)})`
+                    : "Fully repaid — eligible for higher next-season limit!"}
                 </p>
+                {(() => {
+                  const nextPending = (repaymentSummary.schedule || []).find((r) => r.status !== "PAID");
+                  if (!nextPending) return null;
+                  return (
+                    <button
+                      type="button"
+                      disabled={payingRepay}
+                      onClick={async () => {
+                        setPayingRepay(true);
+                        setRepayNotice("");
+                        try {
+                          await api.simulateRepayment(nextPending.id);
+                          const [sum, apps] = await Promise.all([
+                            api.getRepaymentSummary(merchant.id),
+                            api.getMerchantApplications(merchant.id),
+                          ]);
+                          setRepaymentSummary(sum);
+                          setApplications(apps);
+                          setRepayNotice(`Paid ${formatINR(nextPending.amount_due)} towards ${nextPending.due_date}.`);
+                        } catch (err) {
+                          setError(err.message);
+                        } finally {
+                          setPayingRepay(false);
+                        }
+                      }}
+                      className="sb-btn-primary w-full text-xs font-semibold min-h-[38px]"
+                    >
+                      {payingRepay ? "Recording payment..." : `Pay next installment (${formatINR(nextPending.amount_due)})`}
+                    </button>
+                  );
+                })()}
+                {repayNotice && (
+                  <p role="status" className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2">
+                    {repayNotice}
+                  </p>
+                )}
               </div>
             ) : (
               <p className="text-slatebrand leading-relaxed">
                 No active loan right now. Any new loan shows repaid vs remaining balance here.
               </p>
+            )}
+            {repaymentSummary?.has_active_loan && (
+              <div className="pt-2 border-t border-rule space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-ink">Next-season graduation</span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-semibold ${
+                      repaymentSummary.paid_count >= 3 || repaymentSummary.remaining_balance === 0
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-paper text-slatebrand border border-rule"
+                    }`}
+                  >
+                    {repaymentSummary.paid_count >= 3 || repaymentSummary.remaining_balance === 0
+                      ? "+15% limit unlocked"
+                      : `${Math.max(0, 3 - (repaymentSummary.paid_count || 0))} more payments to unlock`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slatebrand leading-relaxed">
+                  {repaymentSummary.paid_count >= 3 || repaymentSummary.remaining_balance === 0
+                    ? `On-time track record! Eligible for up to ${formatINR(Math.round((repaymentSummary.sanctioned_amount || safeLimit || 18000) * 1.15))} next cycle.`
+                    : "Pay 3 consecutive installments on time to graduate your safe limit by +15%."}
+                </p>
+              </div>
             )}
           </div>
 
@@ -715,6 +816,28 @@ export default function VoiceCopilot({
                 Wholesaler bill: optional (no CSV upload required).
               </li>
             </ul>
+            {consentGranted && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api.recordConsent({
+                      merchant_id: merchant.id,
+                      scope: "PAYTM_UPI_QR_HISTORY_60D",
+                      granted: false,
+                    });
+                    setConsentGranted(false);
+                    setCards((prev) => ({ ...prev, affordability: null }));
+                    setRepayNotice("DPDP consent withdrawn. 60-day QR analysis paused.");
+                  } catch (err) {
+                    setError(err.message);
+                  }
+                }}
+                className="w-full mt-2 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-semibold hover:bg-rose-100"
+              >
+                Withdraw QR consent (DPDP)
+              </button>
+            )}
           </div>
         </aside>
       </div>

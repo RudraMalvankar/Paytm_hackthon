@@ -211,7 +211,7 @@ router.post("/merchants/:id/opportunities/:op/:action", requireRole("merchant"),
   try { res.json(await proxyJson("/db/merchants/"+encodeURIComponent(req.params.id)+"/opportunities/"+encodeURIComponent(req.params.op)+"/"+req.params.action,{method:"POST"})); }
   catch (e) { res.status(e.status || 503).json({error:e.message}); }
 });
-for (const command of ["business-applications", "product-options"]) {
+for (const command of ["business-applications", "product-options", "risk-tiered-offer"]) {
   router.post("/" + command, requireRole("merchant"), async (req, res) => {
     try { res.json(await proxyJson("/db/" + command, { method: "POST", body: JSON.stringify(req.body) })); }
     catch (error) { res.status(error.status || 503).json({error: error.message}); }

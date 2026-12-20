@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Search, XCircle } from "lucide-react";
 import { api } from "../api";
 import { formatINR } from "../utils/format";
 
@@ -8,6 +8,8 @@ export default function LenderDashboard() {
   const [payouts, setPayouts] = useState([]);
   const [repayments, setRepayments] = useState([]);
   const [selectedApp, setSelectedApp] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [adjustAmount, setAdjustAmount] = useState("");
   const [tenureDays, setTenureDays] = useState("");
   const [notes, setNotes] = useState("");
@@ -94,34 +96,123 @@ export default function LenderDashboard() {
 
   if (loading) {
     return (
-      <div role="status" className="sb-surface p-12 text-center space-y-2">
-        <Loader2 className="w-6 h-6 animate-spin text-ink mx-auto" aria-hidden="true" />
-        <p className="text-sm text-slatebrand">Loading lender queue...</p>
+      <div role="status" className="space-y-6 animate-pulse">
+        <div className="sb-surface p-6 h-24 bg-slate-100" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="sb-surface p-4 h-20 bg-slate-100" />
+          ))}
+        </div>
+        <div className="grid lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-4 sb-surface h-80 bg-slate-100" />
+          <div className="lg:col-span-8 sb-surface h-80 bg-slate-100" />
+        </div>
       </div>
     );
   }
 
+  const totalExposure = apps.reduce((s, a) => s + (Number(a.optimised_loan) || 0), 0);
+  const flaggedCount = apps.filter((a) => (a.anomalies || []).length > 0).length;
+  const activeCount = apps.filter((a) => ["SIMULATED_DISBURSED", "DISBURSED", "REPAYING"].includes(a.status)).length;
+
+  const filteredApps = apps.filter((app) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (app.id || "").toLowerCase().includes(q) ||
+      (app.business_name || "").toLowerCase().includes(q) ||
+      (app.merchant_name || "").toLowerCase().includes(q) ||
+      (app.invoice_number || "").toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (statusFilter === "pending") return ["PENDING_LENDER_REVIEW", "APPROVED_PENDING_ACCEPTANCE"].includes(app.status);
+    if (statusFilter === "flagged") return (app.anomalies || []).length > 0;
+    if (statusFilter === "disbursed") return ["SIMULATED_DISBURSED", "DISBURSED", "REPAYING", "CLOSED"].includes(app.status);
+    return true;
+  });
+
   return (
     <div className="space-y-6">
-      <div className="border-b border-ink pb-4 space-y-1">
-        <h2 className="text-2xl sm:text-[28px] font-semibold text-ink">Lender credit queue</h2>
-        <p className="text-xs sm:text-sm text-slatebrand">
-          Simulated NBFC review — {apps.length} application(s) · {payouts.length} payout(s)
-        </p>
+      <div className="sb-surface p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-2xl sm:text-[28px] font-bold text-ink">Lender credit queue</h2>
+          <p className="text-xs sm:text-sm text-slatebrand">
+            Simulated NBFC review — {apps.length} application(s) · {payouts.length} payout(s)
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadData}
+          className="sb-btn-secondary px-4 text-xs font-semibold min-h-[38px]"
+        >
+          Refresh queue
+        </button>
+      </div>
+
+      {/* Portfolio Analytics Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="sb-surface p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slatebrand font-semibold">Total Applications</p>
+          <p className="text-2xl font-bold text-ink tabular-nums mt-1">{apps.length}</p>
+        </div>
+        <div className="sb-surface p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slatebrand font-semibold">Book Exposure</p>
+          <p className="text-2xl font-bold text-ink tabular-nums mt-1">{formatINR(totalExposure)}</p>
+        </div>
+        <div className="sb-surface p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slatebrand font-semibold">Active / Repaying</p>
+          <p className="text-2xl font-bold text-emerald-700 tabular-nums mt-1">{activeCount}</p>
+        </div>
+        <div className="sb-surface p-4">
+          <p className="text-[11px] uppercase tracking-wider text-slatebrand font-semibold">Flagged Risk / Fraud</p>
+          <p className="text-2xl font-bold text-amber-700 tabular-nums mt-1">{flaggedCount}</p>
+        </div>
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* Left Queue */}
         <div className="lg:col-span-4 space-y-6">
           <section aria-label="Applications queue" className="sb-surface overflow-hidden">
-            <div className="px-4 py-3 bg-paper border-b border-rule text-xs uppercase tracking-wider font-medium text-slatebrand">
-              Applications ({apps.length})
+            <div className="p-3.5 bg-paper border-b border-rule space-y-2.5">
+              <div className="flex items-center justify-between text-xs uppercase tracking-wider font-semibold text-slatebrand">
+                <span>Applications ({filteredApps.length})</span>
+              </div>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slatebrand absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search merchant, store, or ID..."
+                  className="sb-input w-full pl-8 pr-3 min-h-[36px] text-xs"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: "all", label: "All" },
+                  { id: "pending", label: "Pending" },
+                  { id: "flagged", label: "Flagged" },
+                  { id: "disbursed", label: "Disbursed" },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setStatusFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
+                      statusFilter === f.id
+                        ? "bg-ink text-white"
+                        : "bg-white border border-rule text-slatebrand hover:text-ink"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="divide-y divide-rule">
-              {apps.length === 0 ? (
-                <p className="p-4 text-xs text-slatebrand">No applications submitted yet.</p>
+              {filteredApps.length === 0 ? (
+                <p className="p-4 text-xs text-slatebrand">No matching applications found.</p>
               ) : (
-                apps.map((app) => {
+                filteredApps.map((app) => {
                   const selected = selectedApp?.id === app.id;
                   return (
                     <button

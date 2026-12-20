@@ -49,6 +49,7 @@ export const api = {
   getApplication: (id) => request(`/workflow/applications/${id}`),
   cancelApplication: id => request(`/workflow/applications/${id}/cancel`, { method: "POST" }),
   productOptions: need => request("/workflow/product-options",{method:"POST",body:JSON.stringify(need)}),
+  getRiskTieredOffer: (payload) => request("/workflow/risk-tiered-offer", { method: "POST", body: JSON.stringify(payload) }, "merchant"),
   businessApplication: expense => request("/workflow/business-applications",{method:"POST",body:JSON.stringify(expense)}),
   acceptTerms: (id, version) => request(`/workflow/applications/${id}/accept?terms_version=${encodeURIComponent(version)}`, { method: "POST" }),
   getMerchants: () => request("/merchants", {}, "admin"),

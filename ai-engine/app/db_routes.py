@@ -830,10 +830,25 @@ def cancel_application(app_id: str, request: Request):
     merchant = request.headers.get("x-actor-id")
     if request.headers.get("x-actor-role") != "merchant":
         raise HTTPException(403, "Merchant required")
-    changed = conn.execute("""UPDATE credit_applications SET status='CANCELLED'
-        WHERE id=? AND merchant_id=? AND status IN ('APPROVED_PENDING_ACCEPTANCE','PENDING_LENDER_REVIEW')""",(app_id,merchant))
-    if not changed.rowcount:
-        raise HTTPException(409,"No pending application to cancel")
+    app_row = conn.execute(
+        "SELECT status FROM credit_applications WHERE id=? AND merchant_id=?",
+        (app_id, merchant),
+    ).fetchone()
+    if not app_row:
+        raise HTTPException(404, "Application not found")
+    if app_row["status"] in ("APPROVED_PENDING_ACCEPTANCE", "PENDING_LENDER_REVIEW"):
+        conn.execute("UPDATE credit_applications SET status='CANCELLED' WHERE id=? AND merchant_id=?", (app_id, merchant))
+    elif app_row["status"] == "SIMULATED_DISBURSED":
+        paid = conn.execute(
+            "SELECT COUNT(*) FROM repayments WHERE application_id=? AND status='PAID'",
+            (app_id,),
+        ).fetchone()[0]
+        if paid > 0:
+            raise HTTPException(409, "Cooling-off exit unavailable after repayments have started")
+        conn.execute("DELETE FROM repayments WHERE application_id=?", (app_id,))
+        conn.execute("UPDATE credit_applications SET status='CANCELLED' WHERE id=? AND merchant_id=?", (app_id, merchant))
+    else:
+        raise HTTPException(409, "Application cannot be cancelled in its current state")
     conn.execute("DELETE FROM credit_reservations WHERE application_id=?",(app_id,))
     emit(conn,"credit","ApplicationCancelled",merchant,{"application_id":app_id})
     return {"id":app_id,"status":"CANCELLED"}
