@@ -49,6 +49,7 @@ class ApplicationCreatePayload(BaseModel):
     optimised_items: List[Dict[str, Any]]
     anomalies: List[Dict[str, Any]]
     explanations: List[str]
+    auto_sanction: bool = False
 
 
 class LenderDecisionPayload(BaseModel):
@@ -219,15 +220,37 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
         conn.close()
         raise HTTPException(409, "High severity invoice findings require review")
     app_id = f"APP-{datetime.now(timezone.utc).year}-{uuid.uuid4().hex[:4].upper()}"
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    initial_status = "PENDING_LENDER_REVIEW"
+    kfs_obj = None
+
+    if payload.auto_sanction and canonical.optimised_loan > 0:
+        m_row = conn.execute("SELECT kyc_status FROM merchants WHERE id = ?", (payload.merchant_id,)).fetchone()
+        if m_row and m_row["kyc_status"] == "VERIFIED":
+            cf = analyze_cashflow(payload.merchant_id)
+            qr_rows = conn.execute(
+                "SELECT inflow_amount FROM qr_transactions WHERE merchant_id = ? ORDER BY tx_date DESC LIMIT 30",
+                (payload.merchant_id,),
+            ).fetchall()
+            inflow_series = [float(r["inflow_amount"]) for r in reversed(qr_rows)] or [cf.avg_daily_inflow]
+            kfs_obj, schedule = build_kfs_and_schedule(
+                sanctioned_amount=canonical.optimised_loan,
+                avg_daily_inflow=cf.avg_daily_inflow,
+                net_monthly_surplus=cf.net_monthly_surplus,
+                start_date=now,
+                daily_inflow_series=inflow_series,
+            )
+            initial_status = "APPROVED_PENDING_ACCEPTANCE"
+
     conn.execute(
         """
         INSERT INTO credit_applications (
             id, merchant_id, supplier_id, invoice_number, original_total, own_funds,
             requested_loan, safe_loan_limit, optimised_total, optimised_loan, savings_amount,
-            status, items_json, optimised_items_json, anomalies_json, explanation_json,
-            created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            status, items_json, optimised_items_json, anomalies_json, explanation_json, kfs_json,
+            lender_notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             app_id,
@@ -241,23 +264,35 @@ def create_application(payload: ApplicationCreatePayload) -> Dict[str, Any]:
             payload.optimised_total,
             payload.optimised_loan,
             payload.savings_amount,
-            "PENDING_LENDER_REVIEW",
+            initial_status,
             json.dumps(payload.items),
             json.dumps(payload.optimised_items),
             json.dumps(payload.anomalies),
             json.dumps(payload.explanations),
+            json.dumps(kfs_obj) if kfs_obj else None,
+            "Instant pre-qualified policy approval (within 80% surplus cap & verified supplier)." if kfs_obj else None,
             now_iso,
             now_iso,
         ),
     )
+    if kfs_obj:
+        repay_rows = [
+            (app_id, row["due_date"], row["amount_due"], 0.0, row["channel"], row["status"])
+            for row in schedule
+        ]
+        conn.executemany(
+            "INSERT INTO repayments (application_id, due_date, amount_due, amount_paid, channel, status) VALUES (?, ?, ?, ?, ?, ?)",
+            repay_rows,
+        )
     conn.commit()
     conn.close()
     log_audit("merchant", payload.merchant_id, "APPLICATION_CONFIRMED", "credit_application", app_id, {
         "original_total": payload.original_total,
         "optimised_loan": payload.optimised_loan,
         "savings_amount": payload.savings_amount,
+        "auto_sanctioned": bool(kfs_obj),
     })
-    return {"id": app_id, "status": "PENDING_LENDER_REVIEW", "created_at": now_iso}
+    return {"id": app_id, "status": initial_status, "kfs": kfs_obj, "created_at": now_iso}
 
 
 @router.get("/applications")

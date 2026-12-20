@@ -209,11 +209,15 @@ export default function App() {
                   <CheckCircle2 className="w-9 h-9 text-emerald-600" />
                 </div>
                 <h2 className="text-2xl font-bold text-slate-900">
-                  Optimised Plan Submitted to Simulated Lender
+                  {submittedApp.status === "APPROVED_PENDING_ACCEPTANCE"
+                    ? "Pre-Qualified Credit Available — Accept KFS to Pay Supplier"
+                    : "Optimised Plan Submitted to Simulated Lender"}
                 </h2>
                 <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
-                  Application <span className="font-mono font-bold text-[#002970] bg-blue-50 px-2 py-0.5 rounded">{submittedApp.id}</span> has been
-                  submitted for simulated review. Final terms require your acceptance before a simulated payout.
+                  Application <span className="font-mono font-bold text-[#002970] bg-blue-50 px-2 py-0.5 rounded">{submittedApp.id}</span>{" "}
+                  {submittedApp.status === "APPROVED_PENDING_ACCEPTANCE"
+                    ? "is pre-qualified under your 80% surplus ceiling. Accept the Key Facts Statement below to release simulated supplier settlement."
+                    : "has been submitted for simulated review. Final terms require your acceptance before a simulated payout."}
                 </p>
                 <MerchantTerms applicationId={submittedApp.id} />
                 <div className="flex justify-center gap-3 pt-3">

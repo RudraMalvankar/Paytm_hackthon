@@ -202,12 +202,20 @@ export default function MerchantInputStep({ merchantId = "M-RAMESH-001", supplie
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-amber-800">{trigger.festival_name}</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200/80 text-amber-900">
-                  {trigger.days_until} days until review
+                  {trigger.days_until} days away
                 </span>
+                {trigger.recommended_safe_loan && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                    ₹{trigger.recommended_safe_loan.toLocaleString()} Available
+                  </span>
+                )}
               </div>
               <p className="text-sm font-bold text-slate-900 mt-0.5">{trigger.headline}</p>
               <p className="text-xs text-slate-600 mt-0.5">
-                {trigger.detail}
+                {trigger.detail}{" "}
+                {trigger.recommended_safe_loan && (
+                  <>Pre-Qualified Limit: <strong>₹{trigger.recommended_safe_loan.toLocaleString()}</strong> ({trigger.recommended_tenure_days}d).</>
+                )}
               </p>
             </div>
           </div>

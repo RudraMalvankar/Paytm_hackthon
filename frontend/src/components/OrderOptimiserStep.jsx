@@ -116,6 +116,7 @@ export default function OrderOptimiserStep({
         optimised_items: optimisation.optimised_items,
         anomalies: extraction.anomalies || [],
         explanations: optimisation.explanations,
+        auto_sanction: true,
       });
       onSubmitted(res);
     } catch (err) {
@@ -428,7 +429,7 @@ export default function OrderOptimiserStep({
                 className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-[#002970] text-white font-bold hover:bg-blue-900 transition shadow-sm disabled:opacity-60"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                Confirm & Submit to Lender →
+                Confirm &amp; Unlock Instant KFS Terms →
               </button>
             </div>
           </div>
